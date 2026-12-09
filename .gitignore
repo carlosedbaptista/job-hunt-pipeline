@@ -1,0 +1,69 @@
+.env
+node_modules/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+.vscode/
+.claude/
+credentials.json
+token.json
+token.pickle
+*.private.md
+gmail-credentials/
+oauth-secrets/
+archive/
+debug_*.py
+
+# Temporary scripts and artifacts
+scripts/
+docs/legacy/
+fix_*.py
+hotfix_*.py
+debug_*.py
+
+# Fix scripts at the repo root (never commit)
+/*fix*.py
+/*hotfix*.py
+
+# Google Drive credentials (sensitive)
+config/gdrive_credentials.json
+config/gdrive_refresh_token.json
+config/oauth2_client_secret.json
+
+# Candidate PII -- restored from base64 secrets in CI
+config/candidate_profile.json
+# Extra approved facts for agents/fact_base.py -- PII, restored from CANDIDATE_FACTS_B64
+config/candidate_facts.json
+# photo.* (not just .png/.jpg): AGENTS.md specifies the glob, and a
+# re-encode to .jpeg/.webp would otherwise become committable.
+config/photo.*
+
+# Private outcome signals -- synced to CI via the OUTCOME_NOTES_B64 base64 secret, never committed
+tracker/outcome_notes.json
+
+# Private applications tracker -- only the encrypted copy (applications.db.enc)
+# is committed; agents/tracker_vault.sh opens and seals it with TRACKER_KEY
+tracker/applications.db
+tracker/applications.db.enc.tmp
+
+# Generated docs (CVs/CLs)
+generated_docs/
+digests/raw_emails*.json
+config/cv_model.txt
+config/cover_letter_model.txt
+.venv-tools/
+
+# Base64 blobs of the profile, pasted into GitHub Secrets. They decode
+# straight back to PII and this repo is public -- never commit one.
+CANDIDATE_PROFILE_B64.txt
+*_B64.txt
+
+# Patch files applied locally
+*.patch
+
+# Local planning/study notes -- personal, PT-BR, and this repo is public
+# and English-only. Never commit, but never delete either: they are the
+# author's working documents.
+PLANO_AGENTE.md

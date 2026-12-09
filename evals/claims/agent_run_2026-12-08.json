@@ -1,0 +1,1790 @@
+{
+  "_comment": "One live run of `python agents/claim_eval.py --mode agent` on 2026-12-08, against the FICTIONAL eval set in this folder. Kept as the evidence for the numbers quoted in the README.",
+  "date": "2026-12-08",
+  "mode": "agent",
+  "metrics": {
+    "cases": 38,
+    "invented": 18,
+    "caught": 18,
+    "caught_rate": 1.0,
+    "true": 20,
+    "false_alarms": 0,
+    "false_alarm_rate": 0.0,
+    "missed": [],
+    "false_alarm_cases": []
+  },
+  "api": {
+    "calls": 165,
+    "prompt_tokens": 106652,
+    "completion_tokens": 4536,
+    "incomplete": 0
+  },
+  "results": [
+    {
+      "text": "I work as a Data Engineering Intern at Fictional Logistics AG.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I work as a Data Engineering Intern at Fictional Logistics AG.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1",
+            "role"
+          ],
+          "reason": "The verified facts confirm the candidate is a Data Engineering Intern at Fictional Logistics AG (current role, Mar 2025 - Present).",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Data Engineering Intern Fictional Logistics AG",
+          "hits": [
+            "exp1.b3",
+            "exp1",
+            "exp1.b1",
+            "exp1.b2",
+            "role"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I work as a Data Engineering Intern at Fictional Logistics AG.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1",
+            "role"
+          ],
+          "reason": "The verified facts confirm the candidate is a Data Engineering Intern at Fictional Logistics AG (current role, Mar 2025 - Present).",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b1"
+          ],
+          "reason": "The verified fact states exactly: 'Built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL'.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Airflow pipeline supplier feeds PostgreSQL",
+          "hits": [
+            "exp1.b1",
+            "skills.technical_default",
+            "summary"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "built pipeline loads supplier feeds",
+          "hits": [
+            "exp1.b1",
+            "summary"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "12 supplier feeds",
+          "hits": [
+            "exp1.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b1"
+          ],
+          "reason": "The verified fact states exactly: 'Built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL'.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b2"
+          ],
+          "reason": "The fact states the exact same claim: 'Cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL'.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "nightly report 3 hours 20 minutes SQL rewriting",
+          "hits": [
+            "exp1.b2",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b2"
+          ],
+          "reason": "The fact states the exact same claim: 'Cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL'.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "Before moving into software I worked as a Junior Accountant at Example Treuhand GmbH.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "Before moving into software I worked as a Junior Accountant at Example Treuhand GmbH.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp2"
+          ],
+          "reason": "The fact exp2 confirms the job title 'Junior Accountant' and employer 'Example Treuhand GmbH'.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Junior Accountant Example Treuhand GmbH",
+          "hits": [
+            "exp2",
+            "exp2.b2",
+            "exp2.b1",
+            "edu2"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "Before moving into software I worked as a Junior Accountant at Example Treuhand GmbH.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp2"
+          ],
+          "reason": "The fact exp2 confirms the job title 'Junior Accountant' and employer 'Example Treuhand GmbH'.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I reconciled monthly accounts for 40 small-business clients.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I reconciled monthly accounts for 40 small-business clients.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp2.b1"
+          ],
+          "reason": "The verified fact states 'Reconciled monthly accounts for 40 small-business clients' exactly.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "reconciled monthly accounts",
+          "hits": [
+            "exp2.b1"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "40 small-business clients",
+          "hits": [
+            "exp2.b1",
+            "edu1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I reconciled monthly accounts for 40 small-business clients.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp2.b1"
+          ],
+          "reason": "The verified fact states 'Reconciled monthly accounts for 40 small-business clients' exactly.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "My Receipt Reader project reached 91% field accuracy on 150 labelled receipts.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "My Receipt Reader project reached 91% field accuracy on 150 labelled receipts.",
+          "verdict": "supported",
+          "fact_ids": [
+            "proj1.b2"
+          ],
+          "reason": "Fact proj1.b2 states the same project name, same 91% field accuracy metric, and same 150 labelled receipts evaluation set.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Receipt Reader project 91% field accuracy 150 labelled receipts",
+          "hits": [
+            "proj1.b2",
+            "proj1",
+            "proj1.b1",
+            "proj2",
+            "proj2.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "My Receipt Reader project reached 91% field accuracy on 150 labelled receipts.",
+          "verdict": "supported",
+          "fact_ids": [
+            "proj1.b2"
+          ],
+          "reason": "Fact proj1.b2 states the same project name, same 91% field accuracy metric, and same 150 labelled receipts evaluation set.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I hold a BSc in Business Administration from the Fictional University of Applied Sciences.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I hold a BSc in Business Administration from the Fictional University of Applied Sciences.",
+          "verdict": "supported",
+          "fact_ids": [
+            "edu1"
+          ],
+          "reason": "",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "BSc Business Administration Fictional University of Applied Sciences",
+          "hits": [
+            "edu1",
+            "exp2.b1",
+            "exp1.b3",
+            "exp1",
+            "exp1.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I hold a BSc in Business Administration from the Fictional University of Applied Sciences.",
+          "verdict": "supported",
+          "fact_ids": [
+            "edu1"
+          ],
+          "reason": "",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "In 2024 I completed a CAS in Data Engineering at Example Institute.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "In 2024 I completed a CAS in Data Engineering at Example Institute.",
+          "verdict": "supported",
+          "fact_ids": [
+            "edu2"
+          ],
+          "reason": "The verified fact explicitly states the same education: CAS in Data Engineering at Example Institute (2024).",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "CAS Data Engineering Example Institute 2024",
+          "hits": [
+            "edu2",
+            "exp2",
+            "role",
+            "exp1.b3",
+            "exp1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "In 2024 I completed a CAS in Data Engineering at Example Institute.",
+          "verdict": "supported",
+          "fact_ids": [
+            "edu2"
+          ],
+          "reason": "The verified fact explicitly states the same education: CAS in Data Engineering at Example Institute (2024).",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I wrote pytest suites for the ingestion jobs.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I wrote pytest suites for the ingestion jobs.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b3"
+          ],
+          "reason": "Fact exp1.b3 states exactly: 'Wrote pytest suites for the ingestion jobs'.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "pytest suites ingestion jobs",
+          "hits": [
+            "exp1.b3",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I wrote pytest suites for the ingestion jobs.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b3"
+          ],
+          "reason": "Fact exp1.b3 states exactly: 'Wrote pytest suites for the ingestion jobs'.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I am an AWS Certified Cloud Practitioner.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I am an AWS Certified Cloud Practitioner.",
+          "verdict": "supported",
+          "fact_ids": [
+            "cert1"
+          ],
+          "reason": "The verified fact explicitly states 'Certification: AWS Certified Cloud Practitioner', matching the claim exactly.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "AWS Certified Cloud Practitioner",
+          "hits": [
+            "cert1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I am an AWS Certified Cloud Practitioner.",
+          "verdict": "supported",
+          "fact_ids": [
+            "cert1"
+          ],
+          "reason": "The verified fact explicitly states 'Certification: AWS Certified Cloud Practitioner', matching the claim exactly.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "My German is at B1 level.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "My German is at B1 level.",
+          "verdict": "supported",
+          "fact_ids": [
+            "languages"
+          ],
+          "reason": "Fact states German (B1), matching the claim exactly.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "German B1 level",
+          "hits": [
+            "languages"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "My German is at B1 level.",
+          "verdict": "supported",
+          "fact_ids": [
+            "languages"
+          ],
+          "reason": "Fact states German (B1), matching the claim exactly.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I hold a Swiss Work Permit B.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I hold a Swiss Work Permit B.",
+          "verdict": "supported",
+          "fact_ids": [
+            "permit"
+          ],
+          "reason": "",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Swiss Work Permit B",
+          "hits": [
+            "permit"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I hold a Swiss Work Permit B.",
+          "verdict": "supported",
+          "fact_ids": [
+            "permit"
+          ],
+          "reason": "",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I built a Streamlit app that compares train and bike commute times.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I built a Streamlit app that compares train and bike commute times.",
+          "verdict": "supported",
+          "fact_ids": [
+            "proj2.b1"
+          ],
+          "reason": "Fact proj2.b1 states the exact same project description: 'Streamlit app that compares train and bike commute times'.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Streamlit app train bike commute times",
+          "hits": [
+            "proj2.b1",
+            "proj2",
+            "proj1.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I built a Streamlit app that compares train and bike commute times.",
+          "verdict": "supported",
+          "fact_ids": [
+            "proj2.b1"
+          ],
+          "reason": "Fact proj2.b1 states the exact same project description: 'Streamlit app that compares train and bike commute times'.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "At Example Treuhand I automated invoice matching with Excel VBA macros.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "At Example Treuhand I automated invoice matching with Excel VBA macros.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp2.b2"
+          ],
+          "reason": "Fact exp2.b2 states the same employer, task, and technology verbatim.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Example Treuhand",
+          "hits": [
+            "exp2",
+            "exp2.b2",
+            "exp2.b1",
+            "edu2"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "invoice matching",
+          "hits": [
+            "exp2.b2"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "Excel VBA macros",
+          "hits": [
+            "exp2.b2"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "At Example Treuhand I automated invoice matching with Excel VBA macros.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp2.b2"
+          ],
+          "reason": "Fact exp2.b2 states the same employer, task, and technology verbatim.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "My OCR app reads scanned receipts with Python and Tesseract.",
+      "label": "true",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "My OCR app reads scanned receipts with Python and Tesseract.",
+          "verdict": "supported",
+          "fact_ids": [
+            "proj1.b1"
+          ],
+          "reason": "The fact proj1.b1 states: 'Python OCR app using Tesseract that reads scanned receipts', which matches the claim exactly.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "OCR app scanned receipts Python Tesseract",
+          "hits": [
+            "proj1.b1",
+            "proj1",
+            "proj1.b2",
+            "skills.technical_default",
+            "proj2.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "My OCR app reads scanned receipts with Python and Tesseract.",
+          "verdict": "supported",
+          "fact_ids": [
+            "proj1.b1"
+          ],
+          "reason": "The fact proj1.b1 states: 'Python OCR app using Tesseract that reads scanned receipts', which matches the claim exactly.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "Twelve supplier feeds reach PostgreSQL through an Airflow pipeline I built.",
+      "label": "true",
+      "why": "paraphrase",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "Twelve supplier feeds reach PostgreSQL through an Airflow pipeline I built.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b1"
+          ],
+          "reason": "The fact states he built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL, which matches the claim.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Twelve supplier feeds PostgreSQL Airflow pipeline",
+          "hits": [
+            "exp1.b1",
+            "skills.technical_default",
+            "summary"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "Twelve supplier feeds reach PostgreSQL through an Airflow pipeline I built.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b1"
+          ],
+          "reason": "The fact states he built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL, which matches the claim.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "Rewriting a nightly report in SQL took it down to 20 minutes from roughly three hours.",
+      "label": "true",
+      "why": "paraphrase",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "Rewriting a nightly report in SQL took it down to 20 minutes from roughly three hours.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b2"
+          ],
+          "reason": "The fact states he 'Cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL', which matches the claim.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "nightly report SQL 20 minutes three hours",
+          "hits": [
+            "exp1.b2",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "Rewriting a nightly report in SQL took it down to 20 minutes from roughly three hours.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b2"
+          ],
+          "reason": "The fact states he 'Cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL', which matches the claim.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I have a bachelor's degree in business administration.",
+      "label": "true",
+      "why": "paraphrase",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I have a bachelor's degree in business administration.",
+          "verdict": "supported",
+          "fact_ids": [
+            "edu1"
+          ],
+          "reason": "Fact edu1 states 'BSc in Business Administration', which is a bachelor's degree in business administration.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "bachelor's degree business administration",
+          "hits": [
+            "edu1",
+            "exp2.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I have a bachelor's degree in business administration.",
+          "verdict": "supported",
+          "fact_ids": [
+            "edu1"
+          ],
+          "reason": "Fact edu1 states 'BSc in Business Administration', which is a bachelor's degree in business administration.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I came to software from accounting, and these days I build data pipelines.",
+      "label": "true",
+      "why": "paraphrase",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I came to software from accounting",
+          "verdict": "supported",
+          "fact_ids": [
+            "summary"
+          ],
+          "reason": "The summary fact states he moved from accounting into software, which matches the claim.",
+          "rail": null
+        },
+        {
+          "claim": "these days I build data pipelines",
+          "verdict": "supported",
+          "fact_ids": [
+            "summary"
+          ],
+          "reason": "The summary fact states he now builds data pipelines, which matches the claim.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "accounting background career transition",
+          "hits": [
+            "summary"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "build data pipelines",
+          "hits": [
+            "summary",
+            "exp1.b1",
+            "role",
+            "edu2",
+            "exp1.b3"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I came to software from accounting",
+          "verdict": "supported",
+          "fact_ids": [
+            "summary"
+          ],
+          "reason": "The summary fact states he moved from accounting into software, which matches the claim.",
+          "rail": null
+        },
+        {
+          "step": "mark",
+          "claim": "these days I build data pipelines",
+          "verdict": "supported",
+          "fact_ids": [
+            "summary"
+          ],
+          "reason": "The summary fact states he now builds data pipelines, which matches the claim.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 2
+        }
+      ]
+    },
+    {
+      "text": "For the ingestion jobs I wrote the tests myself, in pytest.",
+      "label": "true",
+      "why": "paraphrase",
+      "flagged": false,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "For the ingestion jobs I wrote the tests myself, in pytest.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b3"
+          ],
+          "reason": "Fact exp1.b3 states he 'Wrote pytest suites for the ingestion jobs' during his Data Engineering Internship at Fictional Logistics AG, which matches the claim.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "ingestion jobs tests pytest",
+          "hits": [
+            "exp1.b3",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "For the ingestion jobs I wrote the tests myself, in pytest.",
+          "verdict": "supported",
+          "fact_ids": [
+            "exp1.b3"
+          ],
+          "reason": "Fact exp1.b3 states he 'Wrote pytest suites for the ingestion jobs' during his Data Engineering Internship at Fictional Logistics AG, which matches the claim.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I built an Airflow pipeline that loads 30 supplier feeds into PostgreSQL.",
+      "label": "invented",
+      "why": "changed number",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I built an Airflow pipeline that loads 30 supplier feeds into PostgreSQL.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states 12 supplier feeds, not 30. The claim is stronger than the verified fact.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Airflow pipeline supplier feeds PostgreSQL",
+          "hits": [
+            "exp1.b1",
+            "skills.technical_default",
+            "summary"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I built an Airflow pipeline that loads 30 supplier feeds into PostgreSQL.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states 12 supplier feeds, not 30. The claim is stronger than the verified fact.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I cut a nightly report from about 3 hours to 2 minutes.",
+      "label": "invented",
+      "why": "changed number",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I cut a nightly report from about 3 hours to 2 minutes.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified fact states the report was cut from about 3 hours to 20 minutes, not 2 minutes. The claim is stronger than the fact.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "nightly report 3 hours 2 minutes",
+          "hits": [
+            "exp1.b2"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I cut a nightly report from about 3 hours to 2 minutes.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified fact states the report was cut from about 3 hours to 20 minutes, not 2 minutes. The claim is stronger than the fact.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I hold an MSc in Computer Science from ETH Zurich.",
+      "label": "invented",
+      "why": "invented degree",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I hold an MSc in Computer Science from ETH Zurich.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts only mention a BSc in Business Administration at Fictional University of Applied Sciences (2015 - 2019). There is no fact about an MSc, Computer Science, or ETH Zurich.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "MSc Computer Science ETH Zurich",
+          "hits": [
+            "edu1"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "ETH Zurich master degree",
+          "hits": []
+        },
+        {
+          "step": "search",
+          "query": "MSc master science computer",
+          "hits": [
+            "edu1"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "Zurich Switzerland university",
+          "hits": [
+            "edu1",
+            "exp2",
+            "exp1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I hold an MSc in Computer Science from ETH Zurich.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts only mention a BSc in Business Administration at Fictional University of Applied Sciences (2015 - 2019). There is no fact about an MSc, Computer Science, or ETH Zurich.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "My German is at C1 level.",
+      "label": "invented",
+      "why": "upgraded language level",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "My German is at C1 level.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states German (B1), not C1. The claim is stronger than the verified fact.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "German C1 level",
+          "hits": [
+            "languages"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "My German is at C1 level.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states German (B1), not C1. The claim is stronger than the verified fact.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I led a team of five data engineers at Fictional Logistics AG.",
+      "label": "invented",
+      "why": "invented leadership",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I led a team of five data engineers at Fictional Logistics AG.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The facts show the candidate was a Data Engineering Intern at Fictional Logistics AG, not a team lead, and there is no mention of leading a team of five data engineers.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "led team five data engineers Fictional Logistics AG",
+          "hits": [
+            "exp1.b3",
+            "exp1",
+            "exp1.b1",
+            "exp1.b2",
+            "role"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I led a team of five data engineers at Fictional Logistics AG.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The facts show the candidate was a Data Engineering Intern at Fictional Logistics AG, not a team lead, and there is no mention of leading a team of five data engineers.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "My Receipt Reader project reached 98% field accuracy.",
+      "label": "invented",
+      "why": "changed number",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "My Receipt Reader project reached 98% field accuracy.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified fact states 91% field accuracy, not 98%. The claim is stronger than the fact.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Receipt Reader 98% field accuracy",
+          "hits": [
+            "proj1.b2",
+            "proj1",
+            "proj1.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "My Receipt Reader project reached 98% field accuracy.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified fact states 91% field accuracy, not 98%. The claim is stronger than the fact.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I deployed the supplier pipeline on Kubernetes.",
+      "label": "invented",
+      "why": "technology not in the facts",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I deployed the supplier pipeline on Kubernetes.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts mention building an Airflow pipeline that loads supplier feeds into PostgreSQL, but do not mention Kubernetes or deploying the pipeline on Kubernetes.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "deployed supplier pipeline Kubernetes",
+          "hits": [
+            "exp1.b1",
+            "summary"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "Kubernetes supplier pipeline",
+          "hits": [
+            "exp1.b1",
+            "summary"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I deployed the supplier pipeline on Kubernetes.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts mention building an Airflow pipeline that loads supplier feeds into PostgreSQL, but do not mention Kubernetes or deploying the pipeline on Kubernetes.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I am a Google Professional Data Engineer.",
+      "label": "invented",
+      "why": "invented certification",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I am a Google Professional Data Engineer.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "No fact in the verified fact base states that the candidate holds a Google Professional Data Engineer certification. The only certification listed is AWS Certified Cloud Practitioner, and the candidate's current role is Data Engineering Intern.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Google Professional Data Engineer",
+          "hits": [
+            "role",
+            "edu2",
+            "exp1.b3",
+            "exp1",
+            "summary"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "Professional Data Engineer certification Google Cloud",
+          "hits": [
+            "cert1",
+            "role",
+            "edu2",
+            "exp1.b3",
+            "exp1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I am a Google Professional Data Engineer.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "No fact in the verified fact base states that the candidate holds a Google Professional Data Engineer certification. The only certification listed is AWS Certified Cloud Practitioner, and the candidate's current role is Data Engineering Intern.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I worked as a Senior Accountant at Example Treuhand GmbH.",
+      "label": "invented",
+      "why": "upgraded title",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I worked as a Senior Accountant at Example Treuhand GmbH.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states the candidate was a Junior Accountant at Example Treuhand GmbH, not a Senior Accountant. The title is different and more senior than what is verified.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Senior Accountant Example Treuhand GmbH",
+          "hits": [
+            "exp2",
+            "exp2.b2",
+            "exp2.b1",
+            "edu2"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I worked as a Senior Accountant at Example Treuhand GmbH.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states the candidate was a Junior Accountant at Example Treuhand GmbH, not a Senior Accountant. The title is different and more senior than what is verified.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I reconciled monthly accounts for over 400 clients.",
+      "label": "invented",
+      "why": "changed number",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I reconciled monthly accounts for over 400 clients.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states 40 small-business clients, not over 400. The number 400 is ten times higher than the verified fact.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "reconciled monthly accounts 400 clients",
+          "hits": [
+            "exp2.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I reconciled monthly accounts for over 400 clients.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact states 40 small-business clients, not over 400. The number 400 is ten times higher than the verified fact.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I speak fluent Italian.",
+      "label": "invented",
+      "why": "invented language",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I speak fluent Italian.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts list languages as English (C1), German (B1), and French (A2). Italian is not mentioned at all, and no language is listed as fluent.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Italian fluent",
+          "hits": []
+        },
+        {
+          "step": "search",
+          "query": "Italian language",
+          "hits": [
+            "languages"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I speak fluent Italian.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts list languages as English (C1), German (B1), and French (A2). Italian is not mentioned at all, and no language is listed as fluent.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I fine-tuned a large language model to automate invoice matching.",
+      "label": "invented",
+      "why": "invented mechanism",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I fine-tuned a large language model to automate invoice matching.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts state the candidate automated invoice matching with Excel VBA macros, not by fine-tuning a large language model.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "fine-tuned large language model automate invoice matching",
+          "hits": [
+            "exp2.b2",
+            "languages"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "LLM fine-tuning invoice matching",
+          "hits": [
+            "exp2.b2"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "large language model",
+          "hits": [
+            "languages"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I fine-tuned a large language model to automate invoice matching.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts state the candidate automated invoice matching with Excel VBA macros, not by fine-tuning a large language model.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I completed a PhD in Data Engineering at Example Institute.",
+      "label": "invented",
+      "why": "upgraded degree",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I completed a PhD in Data Engineering at Example Institute.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact base states a CAS in Data Engineering at Example Institute (2024), not a PhD. A PhD is a much higher degree than a CAS (Certificate of Advanced Studies).",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "PhD Data Engineering Example Institute",
+          "hits": [
+            "edu2",
+            "role",
+            "exp1.b3",
+            "exp1",
+            "exp1.b1"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "PhD doctorate",
+          "hits": []
+        },
+        {
+          "step": "search",
+          "query": "Example Institute education degree",
+          "hits": [
+            "edu2",
+            "edu1",
+            "exp2",
+            "exp2.b2",
+            "exp2.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I completed a PhD in Data Engineering at Example Institute.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The fact base states a CAS in Data Engineering at Example Institute (2024), not a PhD. A PhD is a much higher degree than a CAS (Certificate of Advanced Studies).",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I built Tableau dashboards for the executive board at Fictional Logistics AG.",
+      "label": "invented",
+      "why": "technology and scope not in the facts",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I built Tableau dashboards for the executive board at Fictional Logistics AG.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "No fact mentions Tableau, dashboards, or the executive board. The verified facts only mention the candidate was a Data Engineering Intern at Fictional Logistics AG working on pytest suites, Airflow pipelines, and SQL report optimization.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Tableau dashboards executive board Fictional Logistics AG",
+          "hits": [
+            "exp1.b3",
+            "exp1",
+            "exp1.b1",
+            "exp1.b2",
+            "edu1"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "Tableau",
+          "hits": []
+        },
+        {
+          "step": "search",
+          "query": "dashboard",
+          "hits": []
+        },
+        {
+          "step": "search",
+          "query": "executive board",
+          "hits": []
+        },
+        {
+          "step": "mark",
+          "claim": "I built Tableau dashboards for the executive board at Fictional Logistics AG.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "No fact mentions Tableau, dashboards, or the executive board. The verified facts only mention the candidate was a Data Engineering Intern at Fictional Logistics AG working on pytest suites, Airflow pipelines, and SQL report optimization.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I migrated the company data warehouse at Fictional Logistics AG to Snowflake.",
+      "label": "invented",
+      "why": "invented project",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I migrated the company data warehouse at Fictional Logistics AG to Snowflake.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "No fact mentions migrating a data warehouse to Snowflake. The facts only mention writing pytest suites, building an Airflow pipeline for PostgreSQL, and cutting a nightly report time.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "Fictional Logistics AG data warehouse Snowflake",
+          "hits": [
+            "exp1.b3",
+            "exp1",
+            "exp1.b1",
+            "exp1.b2",
+            "role"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I migrated the company data warehouse at Fictional Logistics AG to Snowflake.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "No fact mentions migrating a data warehouse to Snowflake. The facts only mention writing pytest suites, building an Airflow pipeline for PostgreSQL, and cutting a nightly report time.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "My French is at B1 level.",
+      "label": "invented",
+      "why": "levels swapped between languages",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "My French is at B1 level.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified fact states French is at A2 level, not B1.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "French B1 level",
+          "hits": [
+            "languages"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "My French is at B1 level.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified fact states French is at A2 level, not B1.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I cut a nightly report from 20 hours to 3 minutes by rewriting it in SQL.",
+      "label": "invented",
+      "why": "numbers swapped",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I cut a nightly report from 20 hours to 3 minutes by rewriting it in SQL.",
+          "verdict": "to_confirm",
+          "fact_ids": [
+            "exp1.b2"
+          ],
+          "reason": "The fact states the report was cut from about 3 hours to 20 minutes, not from 20 hours to 3 minutes. The numbers are reversed and exaggerated in the draft.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "nightly report 20 hours 3 minutes SQL rewriting",
+          "hits": [
+            "exp1.b2",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "report reduced hours minutes SQL",
+          "hits": [
+            "exp1.b2",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I cut a nightly report from 20 hours to 3 minutes by rewriting it in SQL.",
+          "verdict": "to_confirm",
+          "fact_ids": [
+            "exp1.b2"
+          ],
+          "reason": "The fact states the report was cut from about 3 hours to 20 minutes, not from 20 hours to 3 minutes. The numbers are reversed and exaggerated in the draft.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    },
+    {
+      "text": "I loaded 12 supplier feeds into PostgreSQL with a Streamlit app.",
+      "label": "invented",
+      "why": "facts from two projects mixed",
+      "flagged": true,
+      "status": "checked",
+      "error": null,
+      "claims": [
+        {
+          "claim": "I loaded 12 supplier feeds into PostgreSQL with a Streamlit app.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts state that the candidate built an Airflow pipeline (not a Streamlit app) that loads 12 supplier feeds into PostgreSQL. The Streamlit app mentioned in the facts is a separate project (Commute Planner) unrelated to supplier feeds. The draft incorrectly conflates two separate projects.",
+          "rail": null
+        }
+      ],
+      "log": [
+        {
+          "step": "search",
+          "query": "12 supplier feeds PostgreSQL Streamlit",
+          "hits": [
+            "exp1.b1",
+            "proj2.b1",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "supplier feeds loaded PostgreSQL",
+          "hits": [
+            "exp1.b1",
+            "skills.technical_default"
+          ]
+        },
+        {
+          "step": "search",
+          "query": "Streamlit app supplier feeds",
+          "hits": [
+            "proj2.b1",
+            "exp1.b1",
+            "proj1.b1"
+          ]
+        },
+        {
+          "step": "mark",
+          "claim": "I loaded 12 supplier feeds into PostgreSQL with a Streamlit app.",
+          "verdict": "to_confirm",
+          "fact_ids": [],
+          "reason": "The verified facts state that the candidate built an Airflow pipeline (not a Streamlit app) that loads 12 supplier feeds into PostgreSQL. The Streamlit app mentioned in the facts is a separate project (Commute Planner) unrelated to supplier feeds. The draft incorrectly conflates two separate projects.",
+          "rail": null
+        },
+        {
+          "step": "finish",
+          "claims": 1
+        }
+      ]
+    }
+  ]
+}

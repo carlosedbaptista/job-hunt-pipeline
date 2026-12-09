@@ -1,0 +1,7 @@
+{
+  "_comment": "FICTIONAL EXAMPLE. Copy to config/candidate_facts.json (gitignored) for approved facts the profile has no field for: a confirmed number, the exact name of a degree, a result someone can check. agents/fact_base.py adds them to the facts built from config/candidate_profile.json. Only write what you can defend in an interview: the claim verifier treats every line here as true.",
+  "facts": [
+    {"id": "extra.degree", "text": "Exact degree name: Bachelor of Science in Business Administration (Major: Accounting)", "pinned": true},
+    {"id": "extra.metric1", "text": "Receipt Reader evaluation: 150 labelled receipts, 91% field accuracy, measured on 2025-05-10"}
+  ]
+}

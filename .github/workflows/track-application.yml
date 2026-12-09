@@ -1,0 +1,144 @@
+name: Track Application (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "What are you recording?"
+        required: true
+        type: choice
+        options:
+          - applied
+          - response
+      company:
+        description: "Company"
+        required: true
+        type: string
+      title:
+        description: "Job title"
+        required: true
+        type: string
+      url:
+        description: "Job URL (used for 'applied')"
+        required: false
+        type: string
+      response_type:
+        description: "Response type (used for 'response')"
+        required: false
+        type: choice
+        options:
+          - positive
+          - rejection
+          - interview_invite
+          - info_request
+      notes:
+        description: "Notes (optional)"
+        required: false
+        type: string
+
+# Same group as the daily scheduler: all three workflows push to main
+# and tracker/jobs.db is a binary SQLite file that cannot be merged.
+concurrency:
+  group: job-hunt-repo-write
+  cancel-in-progress: false
+
+jobs:
+  track-application:
+    runs-on: ubuntu-latest
+    # This repository's public copy carries the workflows as a reference for a
+    # private one and must never run them: they commit postings, scores and drafts.
+    if: ${{ github.repository != 'carlosedbaptista/job-hunt-pipeline' }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Refuse to run on a public repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # This workflow commits job postings, scores and drafts to the repo.
+          # On a public repository all of it would be world-readable.
+          visibility=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY" \
+            | python3 -c "import json,sys; print('private' if json.load(sys.stdin).get('private') else 'public')")
+          if [ "$visibility" != "private" ]; then
+            echo "::error::$GITHUB_REPOSITORY is public: this workflow would publish your job search. Run it in a private repository (docs/PRIVACY.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (pinned SHA, Node 24)
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0 (pinned SHA, Node 24)
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Open the private applications tracker
+        # Applications (where he applied, what they answered) are private and
+        # live encrypted in tracker/applications.db.enc. No continue-on-error:
+        # a wrong key must stop the run before a fresh tracker overwrites it.
+        env:
+          TRACKER_KEY: ${{ secrets.TRACKER_KEY }}
+        run: bash agents/tracker_vault.sh open
+
+      - name: Record application state
+        # The inputs are read from the event file, NOT passed as `env:`:
+        # GitHub prints a step's env values at the top of its log, and the
+        # logs of a public repo are readable by anyone. For the same reason
+        # the tracker's output goes to a file instead of the log.
+        run: |
+          read_input() {
+            python -c 'import json, os, sys; print((json.load(open(os.environ["GITHUB_EVENT_PATH"])).get("inputs") or {}).get(sys.argv[1]) or "")' "$1"
+          }
+          ACTION="$(read_input action)"
+          COMPANY="$(read_input company)"
+          TITLE="$(read_input title)"
+          URL="$(read_input url)"
+          RESPONSE_TYPE="$(read_input response_type)"
+          NOTES="$(read_input notes)"
+          if [ "$ACTION" = "applied" ]; then
+            python agents/tracker_updater.py apply --company "$COMPANY" --title "$TITLE" --url "$URL" > /tmp/track.log 2>&1 \
+              || { echo "::error::Could not record the application (details withheld: this log is public)"; exit 1; }
+          elif [ "$ACTION" = "response" ]; then
+            if [ -z "$RESPONSE_TYPE" ]; then
+              echo "response_type is required when action=response"
+              exit 1
+            fi
+            python agents/tracker_updater.py response --company "$COMPANY" --title "$TITLE" --type "$RESPONSE_TYPE" --notes "$NOTES" > /tmp/track.log 2>&1 \
+              || { echo "::error::No tracked application matched, or recording failed (details withheld: this log is public)"; exit 1; }
+          else
+            echo "Unknown action: $ACTION"
+            exit 1
+          fi
+          echo "Recorded ($ACTION)."
+
+      - name: Commit result
+        env:
+          TRACKER_KEY: ${{ secrets.TRACKER_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -z "$TRACKER_KEY" ]; then
+            echo "::error::TRACKER_KEY is not configured: an application cannot be recorded without it (the tracker is private)."
+            exit 1
+          fi
+          TRACKER_KEY="$TRACKER_KEY" bash agents/tracker_vault.sh seal
+          git add tracker/applications.db.enc 2>/dev/null || true
+          # open moved any leftover rows out of the public jobs.db
+          git add tracker/jobs.db
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          # No company or title here: the commit log is public too.
+          git commit -m "chore: update private applications tracker"
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            echo "push rejected (attempt $attempt) -- rebasing onto origin/main"
+            git pull --rebase --autostash origin main || exit 1
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not push after 3 attempts"
+          exit 1

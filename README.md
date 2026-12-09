@@ -1,0 +1,353 @@
+# Job Hunt Pipeline
+
+[![Tests](https://github.com/carlosedbaptista/job-hunt-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/carlosedbaptista/job-hunt-pipeline/actions/workflows/tests.yml)
+
+An unattended pipeline that finds engineering roles in the Zurich area, has
+tool-using LLM agents investigate and score them against a candidate profile
+with structured JSON output, and drafts a tailored CV and cover letter for the
+ones worth applying to. It runs on a schedule on GitHub Actions. No server.
+
+**It drafts; it never applies.** No application, e-mail or form ever goes to
+an employer: every message the pipeline sends goes to the candidate's own
+inbox, and applying stays a manual step.
+[`tests/test_nothing_sent_to_employers.py`](tests/test_nothing_sent_to_employers.py)
+fails the build if that stops being true.
+
+The interesting part is not that it works. It is what happened when I audited
+it after three months.
+
+---
+
+## The audit
+
+The pipeline had been running for months and looked healthy: jobs in, scores
+out, a digest every morning. Then I measured what the model was actually
+being shown.
+
+**917 of 917 job descriptions were exactly 500 characters long, every one cut
+mid-sentence.** The job board's API truncates them. What survives is the
+opening pitch; what is lost is the requirements list, which is where the
+disqualifiers live.
+
+One posting made the cost concrete. An "AI Software Engineer" role scored
+**82/100 — APPLY** on its 500-character teaser. On the full text it scored
+**58 — SKIP**, because the posting demands five years of full-stack
+development, three years of applied ML and a B.Sc.
+
+The model was never wrong. It was handed 12% of the posting.
+
+Across the whole history, **every score above the APPLY threshold had been
+given on truncated or absent text**. Ten out of ten.
+
+---
+
+## What the fix required
+
+The obvious repair — scrape the employer's careers page — does not work, and
+proving that mattered more than guessing. The aggregator's detail page is
+JavaScript-rendered with no outbound link in its HTML; its apply URLs answer
+403; the employer's own site answers 403 to a CI runner; the Swiss public job
+API returns its SPA shell for every path.
+
+But employers mostly do not host their own postings. They use an applicant
+tracking system, and every major ATS publishes a public JSON board carrying
+the complete text with no bot protection.
+
+[`agents/posting_resolver.py`](agents/posting_resolver.py) guesses a
+company's board slug from its name and matches the title across Greenhouse,
+Lever, Ashby, SmartRecruiters, Recruitee, Workable and Personio.
+
+**Measured hit rate: 40%** over 40 real postings. Two rules keep the other
+60% from becoming a subtler version of the same bug:
+
+- a provider counts only if its payload **validates as a job board**. Personio
+  answers HTTP 200 with an identical 1.6 MB marketing page for *any* slug,
+  invented ones included, so trusting status codes would have "resolved"
+  every company on earth;
+- a title match below 0.78 is **rejected**. Handing the evaluator a different
+  job's requirements would be confidently, invisibly wrong.
+
+A miss is the ordinary case, and it is not a failure: the job keeps its
+teaser, stays flagged as low-confidence, and can never reach APPLY or trigger
+document generation. Half-knowledge that announces itself is trustworthy.
+Confident half-knowledge is what produced the 82.
+
+---
+
+## Guardrails, because the model is not the authority
+
+The LLM scores jobs, writes the CV summary and the cover letter, and drafts
+follow-ups — and it now also deliberates, through the agents below. Its
+output is never trusted as-is.
+
+The evaluator itself is now an agent, and the run around the jobs has one
+too — both described in *The agent layer* below. What has not changed is
+this section: the guardrails below remain enforced in code around whatever
+the agents propose. One of them, the borderline re-sampling, is now the
+rules-mode mechanism, since the agent investigates instead of re-sampling.
+
+**The decision is derived in code, not read from the model.** A mandatory
+German requirement is detected by a deterministic scan of the full posting.
+In agent mode, which the scheduled runs use, that scan alone locks the
+decision at SKIP regardless of the score; in the `rules` fallback its evidence
+is injected into the prompt and the model must list it as a hard blocker.
+Before that scan existed, a C1-German clause sitting past the excerpt window
+let a disqualifying job score 96/100.
+
+**Score noise is real and is bought off only where it matters.** Five
+identical calls on one posting returned 55, 55, 55, 35 and 45 — twenty points
+of drift on byte-identical input. It cannot be tuned away: the model rejects
+every temperature setting but 1. It also mostly does not matter, since all
+five still agreed on SKIP. It matters on a threshold, where the same job
+becomes APPLY or REVIEW depending on which sample arrived. So a score landing
+within one standard deviation of a boundary is scored three times and the
+median kept — about 14% of jobs, at two extra calls each.
+
+**A failed API call is an ERROR with a null score, never a number.** If every
+evaluation that reached the API fails, the run exits non-zero rather than
+committing a database that would mark three weeks of jobs as "already seen".
+That guard once counted postings with no text (never sent to the API) as
+successes, and a ten-week Kimi outage (HTTP 429, September to December 2026)
+ran green because of it. It now counts only real attempts, the provider's
+error message is kept in the record, and a job whose call failed is released
+from the seen list so the next run tries it again.
+
+**Nothing in a generated document is invented.** When the cover letter
+described "a guardrail firing too late in the sequence" — a plausible detail
+that never happened — the fix was not a sterner prompt. It was noticing that
+the generator passed the model a project *title* and no facts. Forbidding
+invention cannot work while the facts are withheld.
+
+So the facts are no longer handed over as loose profile text. They are a
+fact base ([`agents/fact_base.py`](agents/fact_base.py)): one short line per
+approved fact, each with an id (`exp1.b2`, `edu1`), built from the gitignored
+profile plus an optional gitignored file of extra approved facts. For each
+job, BM25 retrieval ranks them against the posting, and the CV summary and
+cover letter prompts receive a pinned backbone plus the top 12, and nothing
+else about the candidate. Then the draft is checked claim by claim, by the
+third agent below.
+
+---
+
+## The agent layer
+
+Three of the stages are not scripts but agents — an LLM in a loop with tools,
+built on a 98-line runtime ([`src/agent_runtime.py`](src/agent_runtime.py))
+with no framework.
+
+The **decision agent** investigates every posting before scoring it: the full
+text, a deterministic scan for mandatory languages over that full text, the
+candidate profile, how past applications turned out, and how similar jobs
+scored before. It commits through a mandatory decision tool, and the record
+keeps its rationale and every tool call it made. What it cannot do is defined
+in code: the guardrails above fence whatever it proposes.
+
+Its conversation is capped, and a capped investigation earns one reserved
+call to commit with what it has. The cap is measured, not guessed: on the
+first agent-mode run, three evaluations filled every iteration with the five
+informational tools and starved the decision — identical traces, a design
+bug, fixed the same morning.
+
+The **orchestrator** makes the run-level calls a fixed YAML chain cannot:
+whether to generate documents, fire alerts, draft follow-ups, or spend
+leftover budget re-scoring last week's borderline jobs. Its floor is code —
+any failure runs the legacy stage chain, so a bad orchestrator day is
+indistinguishable from the pipeline before it existed. Every run writes a
+committed log (`digests/orchestrator_log_*.json`): what it looked at, what it
+did, why.
+
+The **claim verifier** ([`agents/claim_verifier.py`](agents/claim_verifier.py))
+reads every generated CV summary and cover letter before the candidate does.
+It splits the draft into claims, searches the fact base for each, and marks
+it supported (citing fact ids) or *to confirm*. It never rewrites anything:
+an unsupported claim reaches the candidate flagged, with the reason, and he
+decides. Code holds three rails the model cannot talk past: a "supported"
+verdict must cite a fact that the search actually returned, every number in
+it must appear in that fact, and any number in the draft that no claim
+covers is flagged anyway. A check that does not finish says so; it is never
+shown as clean.
+
+It is measured, not assumed. [`evals/claims/`](evals/claims/) holds a
+fictional candidate and 38 labelled sentences, 20 true (5 of them
+paraphrased) and 18 invented: changed numbers, upgraded titles and language
+levels, swapped facts, a technology the facts never name.
+[`agents/claim_eval.py`](agents/claim_eval.py) reports invented sentences
+caught and true sentences falsely flagged. The keyword baseline, with no
+model at all, catches 17 of 18 inventions but falsely flags 7 of 20 true
+sentences, every paraphrase among them; the test suite re-derives those
+numbers on every push. The agent, in one live run on Kimi (2026-12-08,
+[kept in the repo](evals/claims/agent_run_2026-12-08.json)), caught 18 of 18
+and falsely flagged 0 of 20, paraphrases included, in 165 calls and about
+111k tokens. That is one run on single sentences written by the same hand
+as the verifier: real drafts are longer and messier, so the number to watch
+is the one from the candidate's own reviews.
+
+All three are switches, not bets: `EVALUATION_MODE=rules` and
+`ORCHESTRATION_MODE=rules` restore the deterministic pipeline byte-for-byte,
+and `CLAIM_CHECK=0` turns the verifier off.
+
+The candidate's own signals stay his. Jobs he dismisses (with a reason) and
+his reasons for applying live in a gitignored file, reach CI through a base64
+secret, and enter the scorer's prompt only as aggregates. They are never
+committed, never in the tracker database, never on the dashboard — the
+repository is public, and job-hunt strategy is not public data.
+
+---
+
+## Measuring before fixing
+
+Broad search queries multiplied intake by 7.7 and brought the noise with it:
+consulting, marketing and M&A roles, each costing an LLM call before being
+correctly rejected. The obvious fix was a keyword blacklist built from the
+lowest-scoring titles.
+
+Ranked by mean score, the two worst keywords in the entire history were
+`praktikum` and `werkstudent` — German for *internship* and *working
+student*, the exact roles the search targeted at the time (it has since moved
+to AI software engineering roles). They scored low because those
+particular postings did not fit, not because the words signal noise. The
+blacklist would have deleted the entire German-language funnel, silently.
+
+The gate that shipped is a conjunction instead: a non-technical *function*
+with no technical term anywhere in the title. Validated against all 278
+scored titles, it drops 13%, and the highest score among everything it drops
+is 35 — half the REVIEW threshold. The test re-derives that guarantee from
+the committed history on every run rather than trusting the claim.
+
+---
+
+## Architecture
+
+```
+GitHub Actions (cron, 05:00 and 12:00 UTC)
+  |
+  |-- Adzuna ingestor        21 queries, one location, 30 km radius
+  |-- Gmail IMAP             job alert e-mails
+  |-- Local parser           regex + BeautifulSoup, no API
+  |
+  |-- Unified ingestor       dedup (SQLite, 21-day window), relevance gate,
+  |                          cost cap applied BEFORE marking jobs as seen
+  |-- Posting resolver       full text from the employer's ATS
+  |-- Decision agent (Kimi)  tool-using; APPLY/REVIEW/SKIP with rationale,
+  |                          safety rails enforced in code
+  |-- Orchestrator (Kimi)    run-level judgement: docs, alerts, follow-ups, re-scores
+  |
+  |-- Digest + dashboard
+  |-- Document generator     tailored CV and cover letter, PDF and .docx,
+  |                          written from facts retrieved per job (BM25)
+  |-- Claim verifier (Kimi)  tool-using; flags claims not in the fact base
+  |-- Google Drive (OAuth2, drive.file scope)
+  '-- Gmail SMTP
+```
+
+| | |
+|---|---|
+| Language | Python 3.11 |
+| LLM | Kimi (Moonshot), `kimi-k2.6` |
+| Storage | SQLite, JSON artefacts |
+| Documents | fpdf2, python-docx |
+| CI | GitHub Actions; pytest on every code push and pull request |
+| Tests | 609, LLM mocked, no network |
+
+---
+
+## Cost control
+
+The job API's free tier is 100 calls a day. The search spends 42 of them
+(21 queries, one location, two runs) and description enrichment at most 24
+more. The arithmetic is asserted by a test, not left in a comment, because it
+is exactly the kind of thing one innocent extra query breaks.
+
+The LLM cap is applied *before* jobs are marked as seen. An earlier version
+marked everything seen and then evaluated the first 30, so jobs 31 and beyond
+were silently swallowed forever.
+
+Agent mode spends more model calls by design: an investigated job costs
+typically five to six calls instead of one (nine at the hard cap plus the
+reserved finalization call), and the orchestrator adds a bounded slice on
+top. The brakes are in code, not in prompts: a 30-job evaluation cap, a hard
+iteration limit per conversation, and a re-score budget the orchestrator
+cannot exceed no matter what it asks for.
+
+Identity is a cost too. Until 2026-08-25 an alias (`iudexnc` vs `Iudex Non
+Calculat`) or a board-padded title (`AI Engineer (80%-100%) - Zurich`) let
+one posting enter twice and pay two evaluations. Dedup is now two-layer — a
+strengthened hash, then a compatibility scan — and the migration proved the
+point, finding and merging three hidden duplicate pairs in the seen-jobs
+table.
+
+---
+
+## Setup
+
+Full instructions: [`GITHUB_ACTIONS_SETUP.md`](GITHUB_ACTIONS_SETUP.md) ·
+Drive: [`config/GDRIVE_SETUP.md`](config/GDRIVE_SETUP.md)
+
+```bash
+git clone https://github.com/carlosedbaptista/job-hunt-pipeline.git
+cd job-hunt-pipeline
+pip install -r requirements-dev.txt
+python -m pytest tests/ -q
+```
+
+The candidate profile, photo and document voice references are kept out of
+this repository and restored in CI from base64 secrets.
+
+**Run your own copy in a private repository.** Use *Use this template → Private*;
+never fork it, because forks of public repositories are public. The workflows
+that write data refuse to run in a public repository. Details:
+[`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+---
+
+## Running it by hand
+
+The manual workflow takes three inputs, all off by default and never set by
+the scheduled runs: `skip_ingestion` reuses the batch already fetched,
+`reevaluate` re-scores jobs already seen, and `max_evaluations` caps the LLM
+calls. Together they make the whole pipeline runnable any number of times
+without spending job-board quota — which is the difference between a system
+you can test and one you can only hope about.
+
+Two switches round it out: `EVALUATION_MODE` and `ORCHESTRATION_MODE`
+(`agent` or `rules`) decide who evaluates and who orchestrates.
+
+And [`agents/history_rag.py`](agents/history_rag.py) makes the committed
+evaluation history interrogable: BM25 retrieval over the records, then an
+answer grounded only in the sources it found — with a refusal below the
+evidence floor, because the no-invention rule applies to RAG too. The
+Moonshot API has no embeddings endpoint (verified via `/v1/models`), so the
+retriever is sparse by design and sits behind one function for a future
+dense swap.
+
+---
+
+## Limitations
+
+Read these before you adopt it.
+
+- **It drafts, it never sends.** Nothing goes to an employer or a form. That is
+  a design rule, not a missing feature.
+- **One job board.** Ingestion uses the Adzuna API, which covers a fixed list of
+  countries. Where Adzuna has no coverage, there is no ingestion.
+- **Tuned for one search.** The defaults come from a software and AI search in
+  German-speaking Switzerland: German-level rules, Swiss permit handling,
+  commuting distance in km. They are reference values to adapt, not neutral
+  truths.
+- **One model provider by default.** Scoring quality depends on the model you
+  configure. The guardrails bound its mistakes, they do not remove them.
+- **Scores are a triage aid.** A score ranks postings for your attention. It is
+  not a prediction of an interview.
+- **Cost and quotas.** Each run spends LLM tokens and Adzuna quota. See
+  *Cost control* above and set the per-run caps.
+- **GitHub Actions only.** There is no hosted version and no UI beyond the
+  generated dashboard.
+
+## License
+
+Code: [MIT](LICENSE). Job postings you ingest belong to their publishers and are
+not covered by this license.
+
+---
+
+*Built by [Carlos Baptista](https://linkedin.com/in/carlosedbaptista).*

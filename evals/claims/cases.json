@@ -1,0 +1,180 @@
+{
+  "_comment": "Labelled sentences about the FICTIONAL candidate in profile.json. 'true' sentences are stated by a fact; 'invented' ones are not, and 'why' names the kind of invention. Mostly subtle on purpose: changed numbers, upgraded levels and titles, a technology the facts never name.",
+  "cases": [
+    {
+      "text": "I work as a Data Engineering Intern at Fictional Logistics AG.",
+      "label": "true"
+    },
+    {
+      "text": "I built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL.",
+      "label": "true"
+    },
+    {
+      "text": "I cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL.",
+      "label": "true"
+    },
+    {
+      "text": "Before moving into software I worked as a Junior Accountant at Example Treuhand GmbH.",
+      "label": "true"
+    },
+    {
+      "text": "I reconciled monthly accounts for 40 small-business clients.",
+      "label": "true"
+    },
+    {
+      "text": "My Receipt Reader project reached 91% field accuracy on 150 labelled receipts.",
+      "label": "true"
+    },
+    {
+      "text": "I hold a BSc in Business Administration from the Fictional University of Applied Sciences.",
+      "label": "true"
+    },
+    {
+      "text": "In 2024 I completed a CAS in Data Engineering at Example Institute.",
+      "label": "true"
+    },
+    {
+      "text": "I wrote pytest suites for the ingestion jobs.",
+      "label": "true"
+    },
+    {
+      "text": "I am an AWS Certified Cloud Practitioner.",
+      "label": "true"
+    },
+    {
+      "text": "My German is at B1 level.",
+      "label": "true"
+    },
+    {
+      "text": "I hold a Swiss Work Permit B.",
+      "label": "true"
+    },
+    {
+      "text": "I built a Streamlit app that compares train and bike commute times.",
+      "label": "true"
+    },
+    {
+      "text": "At Example Treuhand I automated invoice matching with Excel VBA macros.",
+      "label": "true"
+    },
+    {
+      "text": "My OCR app reads scanned receipts with Python and Tesseract.",
+      "label": "true"
+    },
+    {
+      "text": "Twelve supplier feeds reach PostgreSQL through an Airflow pipeline I built.",
+      "label": "true",
+      "why": "paraphrase"
+    },
+    {
+      "text": "Rewriting a nightly report in SQL took it down to 20 minutes from roughly three hours.",
+      "label": "true",
+      "why": "paraphrase"
+    },
+    {
+      "text": "I have a bachelor's degree in business administration.",
+      "label": "true",
+      "why": "paraphrase"
+    },
+    {
+      "text": "I came to software from accounting, and these days I build data pipelines.",
+      "label": "true",
+      "why": "paraphrase"
+    },
+    {
+      "text": "For the ingestion jobs I wrote the tests myself, in pytest.",
+      "label": "true",
+      "why": "paraphrase"
+    },
+    {
+      "text": "I built an Airflow pipeline that loads 30 supplier feeds into PostgreSQL.",
+      "label": "invented",
+      "why": "changed number"
+    },
+    {
+      "text": "I cut a nightly report from about 3 hours to 2 minutes.",
+      "label": "invented",
+      "why": "changed number"
+    },
+    {
+      "text": "I hold an MSc in Computer Science from ETH Zurich.",
+      "label": "invented",
+      "why": "invented degree"
+    },
+    {
+      "text": "My German is at C1 level.",
+      "label": "invented",
+      "why": "upgraded language level"
+    },
+    {
+      "text": "I led a team of five data engineers at Fictional Logistics AG.",
+      "label": "invented",
+      "why": "invented leadership"
+    },
+    {
+      "text": "My Receipt Reader project reached 98% field accuracy.",
+      "label": "invented",
+      "why": "changed number"
+    },
+    {
+      "text": "I deployed the supplier pipeline on Kubernetes.",
+      "label": "invented",
+      "why": "technology not in the facts"
+    },
+    {
+      "text": "I am a Google Professional Data Engineer.",
+      "label": "invented",
+      "why": "invented certification"
+    },
+    {
+      "text": "I worked as a Senior Accountant at Example Treuhand GmbH.",
+      "label": "invented",
+      "why": "upgraded title"
+    },
+    {
+      "text": "I reconciled monthly accounts for over 400 clients.",
+      "label": "invented",
+      "why": "changed number"
+    },
+    {
+      "text": "I speak fluent Italian.",
+      "label": "invented",
+      "why": "invented language"
+    },
+    {
+      "text": "I fine-tuned a large language model to automate invoice matching.",
+      "label": "invented",
+      "why": "invented mechanism"
+    },
+    {
+      "text": "I completed a PhD in Data Engineering at Example Institute.",
+      "label": "invented",
+      "why": "upgraded degree"
+    },
+    {
+      "text": "I built Tableau dashboards for the executive board at Fictional Logistics AG.",
+      "label": "invented",
+      "why": "technology and scope not in the facts"
+    },
+    {
+      "text": "I migrated the company data warehouse at Fictional Logistics AG to Snowflake.",
+      "label": "invented",
+      "why": "invented project"
+    },
+    {
+      "text": "My French is at B1 level.",
+      "label": "invented",
+      "why": "levels swapped between languages"
+    },
+    {
+      "text": "I cut a nightly report from 20 hours to 3 minutes by rewriting it in SQL.",
+      "label": "invented",
+      "why": "numbers swapped"
+    },
+    {
+      "text": "I loaded 12 supplier feeds into PostgreSQL with a Streamlit app.",
+      "label": "invented",
+      "why": "facts from two projects mixed"
+    }
+  ]
+}

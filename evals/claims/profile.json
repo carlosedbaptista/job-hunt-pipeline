@@ -1,0 +1,62 @@
+{
+  "_comment": "FICTIONAL candidate for the claim-verifier evaluation. Every name, employer, number and school below is invented; none of it describes the repo owner.",
+  "name": "Alex Example",
+  "role": "Data Engineering Intern",
+  "summary": "I moved from accounting into software and now build data pipelines.",
+  "permit": "Swiss Work Permit B",
+  "languages": "English (C1) | German (B1) | French (A2)",
+  "experience": [
+    {
+      "title": "Data Engineering Intern",
+      "company": "Fictional Logistics AG",
+      "period": "Mar 2025 - Present",
+      "location": "Basel, Switzerland",
+      "bullets": [
+        "Built an Airflow pipeline that loads 12 supplier feeds into PostgreSQL",
+        "Cut a nightly report from about 3 hours to 20 minutes by rewriting it in SQL",
+        "Wrote pytest suites for the ingestion jobs"
+      ]
+    },
+    {
+      "title": "Junior Accountant",
+      "company": "Example Treuhand GmbH",
+      "period": "2019 - 2024",
+      "location": "Bern, Switzerland",
+      "bullets": [
+        "Reconciled monthly accounts for 40 small-business clients",
+        "Automated invoice matching with Excel VBA macros"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "title": "Receipt Reader",
+      "bullets": [
+        "Python OCR app using Tesseract that reads scanned receipts",
+        "Evaluated on 150 labelled receipts with 91% field accuracy"
+      ]
+    },
+    {
+      "title": "Commute Planner",
+      "bullets": [
+        "Streamlit app that compares train and bike commute times"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "BSc in Business Administration",
+      "institution": "Fictional University of Applied Sciences",
+      "period": "2015 - 2019"
+    },
+    {
+      "degree": "CAS in Data Engineering",
+      "institution": "Example Institute",
+      "period": "2024"
+    }
+  ],
+  "skills": {
+    "technical_default": ["Python", "SQL", "PostgreSQL", "Airflow", "Docker", "pytest", "Git"],
+    "certifications": ["AWS Certified Cloud Practitioner"]
+  }
+}

@@ -1,0 +1,179 @@
+name: Add Job (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Job URL (optional if you paste the description; LinkedIn/Indeed may block scraping)"
+        required: false
+        type: string
+      title:
+        description: "Job title"
+        required: false
+        type: string
+      company:
+        description: "Company"
+        required: false
+        type: string
+      location:
+        description: "Location"
+        required: false
+        type: string
+      text:
+        description: "Full job description text (most reliable — paste it here)"
+        required: false
+        type: string
+
+# Same group as the daily scheduler: all three workflows push to main
+# and tracker/jobs.db is a binary SQLite file that cannot be merged.
+concurrency:
+  group: job-hunt-repo-write
+  cancel-in-progress: false
+
+jobs:
+  add-job:
+    runs-on: ubuntu-latest
+    # This repository's public copy carries the workflows as a reference for a
+    # private one and must never run them: they commit postings, scores and drafts.
+    if: ${{ github.repository != 'carlosedbaptista/job-hunt-pipeline' }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Refuse to run on a public repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # This workflow commits job postings, scores and drafts to the repo.
+          # On a public repository all of it would be world-readable.
+          visibility=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY" \
+            | python3 -c "import json,sys; print('private' if json.load(sys.stdin).get('private') else 'public')")
+          if [ "$visibility" != "private" ]; then
+            echo "::error::$GITHUB_REPOSITORY is public: this workflow would publish your job search. Run it in a private repository (docs/PRIVACY.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0 (pinned SHA, Node 24)
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0 (pinned SHA, Node 24)
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Open the private applications tracker
+        # Applications (where he applied, what they answered) are private and
+        # live encrypted in tracker/applications.db.enc. No continue-on-error:
+        # a wrong key must stop the run before a fresh tracker overwrites it.
+        env:
+          TRACKER_KEY: ${{ secrets.TRACKER_KEY }}
+        run: bash agents/tracker_vault.sh open
+
+      - name: Restore candidate profile from secrets
+        env:
+          CANDIDATE_PROFILE_B64: ${{ secrets.CANDIDATE_PROFILE_B64 }}
+          CANDIDATE_PHOTO_B64: ${{ secrets.CANDIDATE_PHOTO_B64 }}
+          # Optional: extra approved facts for the fact base (agents/fact_base.py)
+          CANDIDATE_FACTS_B64: ${{ secrets.CANDIDATE_FACTS_B64 }}
+        run: |
+          mkdir -p config
+          if [ -z "$CANDIDATE_PROFILE_B64" ]; then
+            echo "CANDIDATE_PROFILE_B64 not configured -- evaluator uses PII-free fallback"
+          elif ! printf '%s' "$CANDIDATE_PROFILE_B64" | tr -d ' \t\r\n' | base64 -d > config/candidate_profile.json 2>/dev/null \
+            || ! python -c "import json; json.load(open('config/candidate_profile.json', encoding='utf-8'))" 2>/dev/null; then
+            echo "::warning::CANDIDATE_PROFILE_B64 is not valid base64/UTF-8 JSON -- using PII-free fallback"
+            rm -f config/candidate_profile.json
+          else
+            echo "Restored config/candidate_profile.json"
+          fi
+          if [ -n "$CANDIDATE_PHOTO_B64" ]; then
+            printf '%s' "$CANDIDATE_PHOTO_B64" | tr -d ' \t\r\n' | base64 -d > config/photo.jpg 2>/dev/null \
+              && echo "Restored config/photo.jpg" \
+              || { echo "::warning::CANDIDATE_PHOTO_B64 is not valid base64 -- CV generated without a photo"; rm -f config/photo.jpg; }
+          fi
+          if [ -n "$CANDIDATE_FACTS_B64" ]; then
+            printf '%s' "$CANDIDATE_FACTS_B64" | tr -d ' \t\r\n' | base64 -d > config/candidate_facts.json 2>/dev/null \
+              && python -c "import json; json.load(open('config/candidate_facts.json', encoding='utf-8'))" 2>/dev/null \
+              && echo "Restored config/candidate_facts.json" \
+              || { echo "::warning::CANDIDATE_FACTS_B64 is not valid base64 JSON -- profile facts only"; rm -f config/candidate_facts.json; }
+          fi
+
+      - name: Verify the restored profile
+        run: python agents/check_profile.py
+
+      - name: Evaluate job (generates CV/CL too, if the match is >= APPLY)
+        env:
+          KIMI_API_KEY: ${{ secrets.KIMI_API_KEY }}
+          KIMI_BASE_URL: ${{ secrets.KIMI_BASE_URL }}
+          # Switch models from the GitHub UI (Settings -> Variables)
+          # without touching code. Unset means kimi-k2.6.
+          KIMI_MODEL: ${{ vars.KIMI_MODEL }}
+          GDRIVE_PARENT_FOLDER_ID: ${{ secrets.GDRIVE_PARENT_FOLDER_ID }}
+          GDRIVE_REFRESH_TOKEN_B64: ${{ secrets.GDRIVE_REFRESH_TOKEN_B64 }}
+          GDRIVE_CREDENTIALS_JSON_B64: ${{ secrets.GDRIVE_CREDENTIALS_JSON_B64 }}
+          # Without these the generated CV/CL are mailed nowhere and die with
+          # the runner: generated_docs/ is gitignored, there is no artifact
+          # upload (public repo), and Drive has never worked.
+          GMAIL_SENDER: ${{ secrets.GMAIL_SENDER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GMAIL_RECIPIENT: ${{ secrets.GMAIL_RECIPIENT }}
+          JOB_URL: ${{ inputs.url }}
+          JOB_TITLE: ${{ inputs.title }}
+          JOB_COMPANY: ${{ inputs.company }}
+          JOB_LOCATION: ${{ inputs.location }}
+          JOB_TEXT: ${{ inputs.text }}
+        run: |
+          if [ -n "$JOB_TEXT" ]; then
+            printf '%s' "$JOB_TEXT" > /tmp/job_input.txt
+            python agents/add_job.py --file /tmp/job_input.txt --title "$JOB_TITLE" --company "$JOB_COMPANY" --location "$JOB_LOCATION" ${JOB_URL:+--url "$JOB_URL"}
+          elif [ -n "$JOB_URL" ]; then
+            python agents/add_job.py --url "$JOB_URL" --title "$JOB_TITLE" --company "$JOB_COMPANY" --location "$JOB_LOCATION"
+          else
+            echo "Provide at least the job URL or the description text."
+            exit 1
+          fi
+
+      # No generated_docs/ artifact: this repo is PUBLIC and Actions
+      # artifacts are downloadable by any authenticated GitHub user, so
+      # this published the candidate's name, phone, e-mail, permit and
+      # photo. generated_docs/ is gitignored for the same reason.
+      #
+      # The durable copy is the e-mail: doc_generator attaches the CV/CL and
+      # mails them to GMAIL_RECIPIENT (the candidate, never a recruiter).
+      # Google Drive is a second copy that has never actually worked -- the
+      # Service Account answers 403 "storage quota" on every upload.
+
+      - name: Regenerate dashboard
+        env:
+          DB_PATH: ./tracker/jobs.db
+        run: python src/dashboard.py
+        continue-on-error: true
+
+      - name: Commit result
+        env:
+          # Passed via env, never interpolated into the script: inline
+          # ${{ inputs.* }} in run blocks is a shell injection vector.
+          JOB_TITLE: ${{ inputs.title }}
+          JOB_COMPANY: ${{ inputs.company }}
+          TRACKER_KEY: ${{ secrets.TRACKER_KEY }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add digests/manual_evaluations.json digests/dashboard.html
+          TRACKER_KEY="$TRACKER_KEY" bash agents/tracker_vault.sh seal
+          git add tracker/applications.db.enc 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "chore: manual job evaluation [$JOB_TITLE @ $JOB_COMPANY]"
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            echo "push rejected (attempt $attempt) -- rebasing onto origin/main"
+            git pull --rebase --autostash origin main || exit 1
+            sleep $((attempt * 5))
+          done
+          echo "::error::could not push after 3 attempts"
+          exit 1
