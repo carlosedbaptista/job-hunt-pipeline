@@ -242,14 +242,16 @@ GitHub Actions (cron, 05:00 and 12:00 UTC)
   |-- Unified ingestor       dedup (SQLite, 21-day window), relevance gate,
   |                          cost cap applied BEFORE marking jobs as seen
   |-- Posting resolver       full text from the employer's ATS
-  |-- Decision agent (Kimi)  tool-using; APPLY/REVIEW/SKIP with rationale,
+  |-- Decision agent         tool-using; APPLY/REVIEW/SKIP with rationale,
   |                          safety rails enforced in code
-  |-- Orchestrator (Kimi)    run-level judgement: docs, alerts, follow-ups, re-scores
+  |-- Orchestrator           run-level judgement: docs, alerts, follow-ups, re-scores
   |
   |-- Digest + dashboard
   |-- Document generator     tailored CV and cover letter, PDF and .docx,
   |                          written from facts retrieved per job (BM25)
-  |-- Claim verifier (Kimi)  tool-using; flags claims not in the fact base
+  |-- Claim verifier         tool-using; flags claims not in the fact base
+  |-- Kimi resilience        bounded retries, optional fallback Kimi
+  |                          model, run budget, attempt trace
   |-- Google Drive (OAuth2, drive.file scope)
   '-- Gmail SMTP
 ```
@@ -257,11 +259,11 @@ GitHub Actions (cron, 05:00 and 12:00 UTC)
 | | |
 |---|---|
 | Language | Python 3.11 |
-| LLM | Kimi (Moonshot), `kimi-k2.6` |
+| LLM | Kimi (Moonshot), `kimi-k2.6`, optional fallback Kimi model |
 | Storage | SQLite, JSON artefacts |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 619, LLM mocked, no network |
+| Tests | 639, LLM mocked, no network |
 
 ---
 
@@ -275,6 +277,17 @@ is exactly the kind of thing one innocent extra query breaks.
 The LLM cap is applied *before* jobs are marked as seen. An earlier version
 marked everything seen and then evaluated the first 30, so jobs 31 and beyond
 were silently swallowed forever.
+
+Kimi is the only model provider integrated. Its calls go through a
+resilience layer (`src/model_resilience.py`): transient errors (rate limit,
+5xx, network) retry the same model a bounded number of times, permanent
+errors (auth, quota, unknown model) are never retried and move to the
+optional fallback Kimi model on the same account, and if Kimi does not
+answer at all the call raises with Kimi's own explanation rather than
+fabricating a score. An optional run budget caps model calls and, when
+prices are configured in `config/model_pricing.json`, known spend. Every
+attempt leaves a trace row with model, latency, tokens and cost, never
+prompt or profile content.
 
 Agent mode spends more model calls by design: an investigated job costs
 typically five to six calls instead of one (nine at the hard cap plus the
@@ -305,7 +318,10 @@ python -m pytest tests/ -q
 ```
 
 The candidate profile, photo and document voice references are kept out of
-this repository and restored in CI from base64 secrets.
+this repository and restored in CI from base64 secrets. Model configuration
+is environment-only: `KIMI_API_KEY`, optional `KIMI_MODEL` and
+`KIMI_MODEL_FALLBACK`, and the optional run budget
+`MODEL_RUN_MAX_CALLS` / `MODEL_RUN_MAX_COST_USD` (see `.env.example`).
 
 **Run your own copy in a private repository.** Use *Use this template → Private*;
 never fork it, because forks of public repositories are public. The workflows
@@ -351,8 +367,11 @@ Read these before you adopt it.
   German-speaking Switzerland: German-level rules, Swiss permit handling,
   commuting distance in km. They are reference values to adapt, not neutral
   truths.
-- **One model provider by default.** Scoring quality depends on the model you
-  configure. The guardrails bound its mistakes, they do not remove them.
+- **One model provider: Kimi.** A fallback Kimi model can be configured on
+  the same account, but an account-level failure (no balance, suspension)
+  still stops evaluations, loudly. Scoring quality depends on the Kimi
+  model you configure; the guardrails bound its mistakes, they do not
+  remove them.
 - **Scores are a triage aid.** A score ranks postings for your attention. It is
   not a prediction of an interview.
 - **Cost and quotas.** Each run spends LLM tokens and Adzuna quota. See
