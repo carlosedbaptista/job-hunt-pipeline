@@ -26,6 +26,7 @@ The check fails closed: if visibility cannot be read, the run stops too.
 | Applications tracker | Private storage; if kept in the private copy, `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
 | Your profile and facts | GitHub secrets (`CANDIDATE_PROFILE_B64`, `CANDIDATE_FACTS_B64`) | Restored in CI only |
 | Workflow logs | GitHub Actions | Anyone with repo access; public if the repo is public |
+| Kimi attempt trace | In-process metadata (model, latency, tokens, cost); no prompt or profile content | Wherever the private run logs it |
 
 ## Third-party data
 
@@ -38,10 +39,16 @@ limits. This project uses the Adzuna API through your own key.
 
 ## What gets sent to the language model
 
-Posting text, your profile and your facts are sent to the model provider you
-configure (Moonshot, by default). Read that provider's data policy before
-using real personal data. Nothing is ever sent to employers: the system only
-prepares drafts, and you send them yourself.
+Posting text, your profile and your facts are sent to Kimi (Moonshot), the
+only model provider integrated in this pipeline. Retries and the optional
+fallback Kimi model resend the same request to the same provider; no other
+model provider receives it. Read Moonshot's data policy before using real
+personal data. Nothing is ever sent to employers: the system only prepares
+drafts, and you send them yourself.
+
+The Kimi attempt trace (`src/model_resilience.py`) records operational
+metadata only: model, outcome, error class, latency, token counts and cost.
+It never records prompts, completions, profile fields or keys.
 
 ## Applications and GDPR-style rules
 

@@ -25,7 +25,7 @@ ADZUNA_DISTANCE_KM = int(os.environ.get("ADZUNA_DISTANCE_KM", "30"))
 
 # Search targeting. Adzuna's free tier allows 100 calls/day, and this list is
 # multiplied by len(LOCATIONS) and by the number of scheduled runs (2):
-# 18 queries x 1 location -> 36 calls/day, leaving room for the up to 24 that
+# 21 queries x 1 location -> 42 calls/day, leaving room for the up to 24 that
 # agents/description_enricher.py may spend. Redo that arithmetic before
 # adding a query or a location.
 #

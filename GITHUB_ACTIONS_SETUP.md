@@ -3,9 +3,12 @@
 Everything runs in GitHub Actions. There is no server, and nothing needs to
 run on your machine.
 
-The LLM is **Kimi (Moonshot)**. Nothing in this pipeline calls the Anthropic
-API, and there is no `ANTHROPIC_API_KEY`; an earlier version of this document
-told you to create one, which was wrong and has been removed.
+The LLM is **Kimi (Moonshot)**, and only Kimi. Model calls go through a
+resilience layer (`src/model_resilience.py`): bounded retries for transient
+errors, an optional fallback Kimi model, a run budget and an attempt trace.
+Nothing in this pipeline calls the Anthropic API, and there is no
+`ANTHROPIC_API_KEY`; an earlier version of this document told you to create
+one, which was wrong and has been removed.
 
 ## Secrets
 
@@ -13,7 +16,7 @@ told you to create one, which was wrong and has been removed.
 
 | Secret | Required | What it is |
 |---|---|---|
-| `KIMI_API_KEY` | yes | platform.moonshot.ai. Must have balance: with none, every evaluation returns ERROR and the run fails loudly on purpose |
+| `KIMI_API_KEY` | yes | platform.moonshot.ai. Must have balance: with none, every evaluation returns ERROR and the run fails loudly on purpose. Optional variables: `KIMI_MODEL`, `KIMI_MODEL_FALLBACK`, `MODEL_RUN_MAX_CALLS`, `MODEL_RUN_MAX_COST_USD` |
 | `KIMI_BASE_URL` | optional | Only to force `.ai` vs `.cn` |
 | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | yes | Job search. Free tier is 100 calls/day |
 | `GMAIL_SENDER`, `GMAIL_APP_PASSWORD`, `GMAIL_RECIPIENT` | yes | Digest, alerts and document delivery. The password is a 16-character App Password, not your Gmail password |
@@ -73,7 +76,7 @@ off by default and never set by the scheduled runs:
 | `max_evaluations` | Cap LLM calls for this run. Use 3-5 when testing |
 
 The first two exist because Adzuna's free tier is 100 calls a day and one run
-spends 18, so on a day of testing there is no budget for a second fetch; and
+spends 21, so on a day of testing there is no budget for a second fetch; and
 because cross-run deduplication otherwise leaves a second run with nothing to
 score. Together they make the whole pipeline runnable any number of times for
 the cost of the LLM calls alone.
@@ -89,20 +92,31 @@ Description enricher: N/M descriptions are TRUNCATED
 DONE: N jobs | APPLY: n | REVIEW: n | SKIP: n | ERROR: n
 ```
 
-`ERROR` above zero usually means the Kimi key has no balance. If every
-evaluation fails the run exits 1 deliberately, so a silent billing lapse
-cannot quietly destroy three weeks of job discovery.
+`ERROR` above zero usually means the Kimi key has no balance. Quota and
+auth errors are not retried; rate-limit and 5xx errors retry a bounded
+number of times. If every evaluation fails the run exits 1 deliberately, so
+a silent billing lapse cannot quietly destroy three weeks of job
+discovery.
 
 ## Cost
 
 GitHub Actions is free for public repositories. The pipeline spends about
 four minutes per run.
 
-Adzuna: 18 search calls per run, 36 a day, against a free tier of 100. The
+Adzuna: 21 search calls per run, 42 a day, against a free tier of 100. The
 posting resolver costs no Adzuna quota at all -- it reads the employers' own
 ATS boards, which are different hosts.
 
-Kimi: at most `MAX_EVALUATIONS_PER_RUN` (30) calls per run, plus two extra
-for each job whose score lands within 8 points of a decision threshold and is
-therefore re-scored to break the tie. Measured on a real run: 4 of 29 jobs,
-so 8 extra calls.
+Kimi: evaluations are capped by `MAX_EVALUATIONS_PER_RUN` (30) jobs per
+run, plus re-scores near a decision threshold and the orchestrator's bounded
+slice. Transient Kimi errors (rate limit, 5xx) retry the same model at most
+three attempts; permanent errors (auth, quota, unknown model) are not
+retried and move to the optional `KIMI_MODEL_FALLBACK` model. In the
+private copy, pass `KIMI_MODEL_FALLBACK`, `MODEL_RUN_MAX_CALLS` and
+`MODEL_RUN_MAX_COST_USD` through the workflow `env:` blocks (the public
+release workflows pass `KIMI_MODEL` only, because the automation that
+maintains this release cannot write workflow files). Set the budget
+variables for a hard
+per-run ceiling on Kimi attempts and priced spend; a cost cap refuses
+unpriced models instead of guessing. Every attempt is traced with model,
+latency, tokens and cost, never prompt or profile content.
