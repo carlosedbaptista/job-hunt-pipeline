@@ -203,31 +203,34 @@ def _build_tools(job, holder):
         return tracker_updater.get_outcome_summary()
 
     def search_past_evaluations(query):
-        """Case-insensitive substring match over the committed evaluation
-        history (company/title). Pure lookup -- no LLM in here."""
-        q = str(query or "").strip().lower()
-        if not q or not os.path.isdir(je.HISTORY_DIR):
-            return []
-        matches = []
-        for fname in sorted(os.listdir(je.HISTORY_DIR), reverse=True):  # newest date first
-            if not (fname.startswith("evaluations_") and fname.endswith(".json")):
-                continue
-            try:
-                with open(os.path.join(je.HISTORY_DIR, fname), encoding="utf-8") as f:
-                    records = json.load(f)
-            except (ValueError, OSError):
-                continue
-            for rec in records:
-                j = rec.get("job", {})
-                haystack = f"{j.get('company', '')} {j.get('title', '')}".lower()
-                if q in haystack:
-                    matches.append({"company": j.get("company", ""),
-                                    "title": j.get("title", ""),
-                                    "score": rec.get("score"),
-                                    "decision": rec.get("decision")})
-            if len(matches) >= 5:
-                break
-        return matches[:5]
+        """BM25 RAG over past evaluations, with weak-evidence refusal.
+
+        This is the same retriever as agents/history_rag.py, exposed as a
+        decision-agent tool. Below the evidence floor it returns a refusal
+        instead of weak matches the model could over-read. Pure lookup, no
+        LLM call and no network.
+        """
+        q = str(query or "").strip()
+        if not q:
+            return {"refused": True, "reason": "empty query", "results": []}
+        try:
+            import history_rag
+            hits = history_rag.retrieve(q, k=5, history_dir=je.HISTORY_DIR)
+        except Exception as exc:
+            return {"refused": True,
+                    "reason": f"history unavailable: {type(exc).__name__}",
+                    "results": []}
+        if not hits or hits[0][0] < history_rag.MIN_RETRIEVAL_SCORE:
+            return {"refused": True,
+                    "reason": "insufficient evidence in past evaluations",
+                    "results": []}
+        return {"refused": False, "results": [
+            {"company": doc["meta"].get("company", ""),
+             "title": doc["meta"].get("title", ""),
+             "score": doc["meta"].get("score"),
+             "decision": doc["meta"].get("decision"),
+             "retrieval_score": round(score, 2)}
+            for score, doc in hits]}
 
     def record_decision(score, decision, rationale, concerns=None,
                         hard_blockers=None, language_requirement="none"):
@@ -262,9 +265,9 @@ def _build_tools(job, holder):
              "keep earning silence, be stricter.",
              no_args, get_outcome_calibration),
         Tool("search_past_evaluations",
-             "How similar jobs scored before: case-insensitive substring "
-             "match over committed evaluation history (company/title), up to "
-             "5 most recent matches with score and decision.",
+             "How similar jobs scored before: BM25 RAG over past "
+             "evaluations. Returns a refusal when evidence is weak instead "
+             "of weak matches.",
              {"type": "object",
               "properties": {"query": {"type": "string"}},
               "required": ["query"]},
@@ -412,6 +415,7 @@ def evaluate_job(job):
         je.log_error(f"{title} @ {company}: {msg}")
         return _agent_error_record(job, f"Evaluation error: {msg}", trace=trace)
 
+    score, calibration_caps = je.apply_calibration_caps(score, desc_full)
     agent_decision = str(payload.get("decision") or "").strip().upper()
     agent_rationale = str(payload.get("rationale") or "")
 
@@ -453,6 +457,7 @@ def evaluate_job(job):
     if not real_blockers and (lang_req == "hard" or tier == "hard"):
         real_blockers = [lang_evidence or "Hard language requirement flagged by the agent"]
 
+    soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
     red_flags = [f"Blocker: {b}" for b in real_blockers] + soft_concerns
     if insufficient_info:
         if is_truncated_description(desc_full):
@@ -476,6 +481,7 @@ def evaluate_job(job):
         "hard_blockers": real_blockers,
         "insufficient_info": insufficient_info,
         "language_gap_intermediate": language_gap_intermediate,
+        "calibration_caps": calibration_caps,
         "key_match_points": key_match_points,
         "red_flags": red_flags,
         "job": je._job_block(job),

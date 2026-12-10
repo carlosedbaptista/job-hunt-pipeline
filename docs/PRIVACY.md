@@ -22,8 +22,8 @@ The check fails closed: if visibility cannot be read, the run stops too.
 
 | What | Where | Visible to |
 |---|---|---|
-| Postings, scores, evaluation history | `data/`, `digests/` in your repo | Anyone with repo access |
-| Applications tracker | `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
+| Postings, scores, evaluation history | `data/`, `digests/` in your private copy or private storage; gitignored by default | Anyone with access to that private copy/storage |
+| Applications tracker | Private storage; if kept in the private copy, `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
 | Your profile and facts | GitHub secrets (`CANDIDATE_PROFILE_B64`, `CANDIDATE_FACTS_B64`) | Restored in CI only |
 | Workflow logs | GitHub Actions | Anyone with repo access; public if the repo is public |
 
@@ -49,3 +49,11 @@ A job search tracker contains personal data about you and, through recruiter
 names and e-mails, about other people. If you are covered by GDPR or similar
 law, keep the repo private, keep recruiter data to what you need and delete it
 when the search is over.
+
+## Public release boundary
+
+The public repository is code, tests, fictional evals and documentation only.
+`.gitignore` blocks `data/`, `digests/`, `tracker/` and `generated_docs/`, and
+`tests/test_privacy_allowlist.py` fails if operational paths or secret-shaped
+values become tracked. Force-adding operational data is a privacy incident,
+not a shortcut.

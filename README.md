@@ -16,6 +16,13 @@ fails the build if that stops being true.
 The interesting part is not that it works. It is what happened when I audited
 it after three months.
 
+This repository is the **public release** of the code, tests, fictional evals
+and documentation. The operation that produced the audit numbers below runs
+in a private copy: profiles, approved facts, scores, digests, trackers and
+generated documents are never tracked here. Numbers measured on that private
+history are labelled as such; everything else can be checked from this repo.
+The claim-by-claim evidence map is [`docs/CLAIMS.md`](docs/CLAIMS.md).
+
 ---
 
 ## The audit
@@ -25,7 +32,7 @@ out, a digest every morning. Then I measured what the model was actually
 being shown.
 
 **917 of 917 job descriptions were exactly 500 characters long, every one cut
-mid-sentence.** The job board's API truncates them. What survives is the
+mid-sentence** (measured on the private operational history). The job board's API truncates them. What survives is the
 opening pitch; what is lost is the requirements list, which is where the
 disqualifiers live.
 
@@ -57,7 +64,8 @@ the complete text with no bot protection.
 company's board slug from its name and matches the title across Greenhouse,
 Lever, Ashby, SmartRecruiters, Recruitee, Workable and Personio.
 
-**Measured hit rate: 40%** over 40 real postings. Two rules keep the other
+**Measured hit rate: 40%** over 40 real postings (private-history
+measurement). Two rules keep the other
 60% from becoming a subtler version of the same bug:
 
 - a provider counts only if its payload **validates as a job board**. Personio
@@ -132,13 +140,18 @@ third agent below.
 ## The agent layer
 
 Three of the stages are not scripts but agents — an LLM in a loop with tools,
-built on a 98-line runtime ([`src/agent_runtime.py`](src/agent_runtime.py))
+built on a small custom runtime ([`src/agent_runtime.py`](src/agent_runtime.py))
 with no framework.
 
 The **decision agent** investigates every posting before scoring it: the full
 text, a deterministic scan for mandatory languages over that full text, the
 candidate profile, how past applications turned out, and how similar jobs
-scored before. It commits through a mandatory decision tool, and the record
+scored before through BM25 RAG over past evaluations
+([`agents/history_rag.py`](agents/history_rag.py)), which refuses to return
+weak evidence instead of letting the model over-read it. Deterministic
+calibration caps also fence the score itself: very good German is a hard
+language requirement, one missing central specialist stack caps the job at
+REVIEW, and two or more cap it below REVIEW. It commits through a mandatory decision tool, and the record
 keeps its rationale and every tool call it made. What it cannot do is defined
 in code: the guardrails above fence whatever it proposes.
 
@@ -152,9 +165,9 @@ The **orchestrator** makes the run-level calls a fixed YAML chain cannot:
 whether to generate documents, fire alerts, draft follow-ups, or spend
 leftover budget re-scoring last week's borderline jobs. Its floor is code —
 any failure runs the legacy stage chain, so a bad orchestrator day is
-indistinguishable from the pipeline before it existed. Every run writes a
-committed log (`digests/orchestrator_log_*.json`): what it looked at, what it
-did, why.
+indistinguishable from the pipeline before it existed. Every private run writes an orchestrator log in its private storage: what it
+looked at, what it did, why. Those logs are operational data and are not
+tracked in this public release.
 
 The **claim verifier** ([`agents/claim_verifier.py`](agents/claim_verifier.py))
 reads every generated CV summary and cover letter before the candidate does.
@@ -211,8 +224,9 @@ blacklist would have deleted the entire German-language funnel, silently.
 The gate that shipped is a conjunction instead: a non-technical *function*
 with no technical term anywhere in the title. Validated against all 278
 scored titles, it drops 13%, and the highest score among everything it drops
-is 35 — half the REVIEW threshold. The test re-derives that guarantee from
-the committed history on every run rather than trusting the claim.
+is 35, half the REVIEW threshold (private-history measurement). The public
+test suite pins the gate behaviour on fictional titles; the 278-title
+measurement itself is not recomputable from this public release.
 
 ---
 
@@ -247,7 +261,7 @@ GitHub Actions (cron, 05:00 and 12:00 UTC)
 | Storage | SQLite, JSON artefacts |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 609, LLM mocked, no network |
+| Tests | 619, LLM mocked, no network |
 
 ---
 
@@ -312,10 +326,13 @@ you can test and one you can only hope about.
 Two switches round it out: `EVALUATION_MODE` and `ORCHESTRATION_MODE`
 (`agent` or `rules`) decide who evaluates and who orchestrates.
 
-And [`agents/history_rag.py`](agents/history_rag.py) makes the committed
-evaluation history interrogable: BM25 retrieval over the records, then an
-answer grounded only in the sources it found — with a refusal below the
-evidence floor, because the no-invention rule applies to RAG too. The
+And [`agents/history_rag.py`](agents/history_rag.py) makes the private
+evaluation history interrogable, both as a manual command and as the decision
+agent's `search_past_evaluations` tool: BM25 retrieval over the records, then
+an answer grounded only in the sources it found, with a refusal below the
+evidence floor, because the no-invention rule applies to RAG too. In this
+public release there is no history corpus, so it refuses rather than
+inventing one. The
 Moonshot API has no embeddings endpoint (verified via `/v1/models`), so the
 retriever is sparse by design and sits behind one function for a future
 dense swap.
