@@ -1,5 +1,5 @@
 """
-history_rag.py -- ask the committed evaluation history questions, grounded.
+history_rag.py -- ask the past evaluation history questions, grounded.
 
 A teaching-sized RAG over data/history/evaluations_*.json: retrieve the
 records most relevant to the question, hand them to the model as numbered
@@ -13,8 +13,8 @@ no heavy deps. The retriever is deliberately behind one function
 rewrite -- the grounding rail below does not care which retriever ran.
 
 The grounding rail is the same philosophy as the evaluator's no-fake-scores
-rule: below MIN_RETRIEVAL_SCORE the command refuses to answer ("sem
-evidencia suficiente") instead of letting the model invent one. Every
+rule: below MIN_RETRIEVAL_SCORE the command refuses to answer
+("insufficient evidence") instead of letting the model invent one. Every
 answer cites its sources, and the sources are printed.
 """
 import json
@@ -144,6 +144,14 @@ def retrieve(question, k=5, history_dir=HISTORY_DIR):
     return BM25(load_records(history_dir)).search(question, k=k)
 
 
+def retrieve_grounded(question, k=5, history_dir=HISTORY_DIR):
+    """Retrieval with the weak-evidence refusal as data, for agent tools."""
+    hits = retrieve(question, k=k, history_dir=history_dir)
+    if not hits or hits[0][0] < MIN_RETRIEVAL_SCORE:
+        return {"refused": True, "reason": "insufficient evidence", "hits": []}
+    return {"refused": False, "hits": hits}
+
+
 def expand_query(question):
     """One cheap call: keywords + synonyms for the sparse retriever
     ('ML' -> 'machine learning', 'werkstudent' -> 'working student')."""
@@ -211,11 +219,11 @@ def main():
     result = ask(args.question, k=args.k, expand=not args.no_expand)
     print(f"(expanded query: {result['expanded_query']})\n")
     if result["answer"] is None:
-        print("SEM EVIDENCIA SUFICIENTE -- o historico nao tem base para "
-              "responder isso. (Recusar e' a cerca: nunca inventar.)")
+        print("INSUFFICIENT EVIDENCE -- the history has no basis for "
+              "answering this. Refusing is the guardrail: never invent.")
         return
     print(result["answer"])
-    print("\n--- fontes ---")
+    print("\n--- sources ---")
     for s in result["sources"]:
         print(f"[{s['rank']}] {s['title']} @ {s['company']} "
               f"(score {s['score']}, {s['decision']}, "

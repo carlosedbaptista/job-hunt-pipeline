@@ -263,7 +263,8 @@ def log_error(msg):
 # candidate's own and below C1 -- see utils.levels_above; a 'working
 # proficiency in German' clause sat past the excerpt of a 92/APPLY posting
 # on 2026-08-17 and reached the scorer invisibly).
-_HARD_LEVEL_RE = r"fluent|native|mother[\s-]?tongue|verhandlungssicher\w*|\bc1\b|\bc2\b"
+_HARD_LEVEL_RE = (r"fluent|native|mother[\s-]?tongue|verhandlungssicher\w*|\bc1\b|\bc2\b"
+                  r"|very good|excellent|strong|sehr gut\w*|ausgezeichnet\w*")
 # The intermediate band is DERIVED from the candidate's own level, not fixed:
 # for A2 it is B1 and B2, for B1 only B2. Hardcoding "B2" here meant that a
 # "German B1 required" posting read as a soft mention while his German was
@@ -324,6 +325,94 @@ def detect_hard_language_requirement(full_description: str):
     end = min(len(text), m.end() + 80)
     return re.sub(r"\s+", " ", text[start:end]).strip()
 
+
+# Central-stack calibration. A posting can sound like "AI automation" while
+# its day-to-day stack is a specialist platform the candidate does not have.
+# The model may still score the role shape highly (a fictionalised MTF-like
+# case reached 72), so code caps the score when several named specialist
+# stacks are required and none appears in the candidate profile. One missing
+# specialist stack caps at REVIEW; two or more cap below REVIEW.
+_SPECIALIST_STACKS = {
+    "Power Platform": r"power\s+platform",
+    "Power Automate": r"power\s+automate",
+    "Power Apps": r"power\s+apps",
+    "n8n": r"\bn8n\b",
+    "data engineering": r"data\s+engineering|data\s+engineer",
+    "Kubernetes platform": r"kubernetes|k8s",
+    "Terraform": r"terraform",
+    "SAP": r"\bsap\b",
+    "Salesforce": r"salesforce",
+    "ServiceNow": r"servicenow",
+}
+_REQUIREMENT_CONTEXT_RE = re.compile(
+    r"require|required|requirements|must|experience|expertise|proficien|"
+    r"kenntnisse|erfahrung|voraussetzung|anforderung|you (?:have|bring)|"
+    r"hands-on|strong|deep|several years|years of", re.IGNORECASE)
+
+
+def _profile_skill_text(profile=None) -> str:
+    profile = PROFILE_DATA if profile is None else profile
+    skills = profile.get("skills", {}) if isinstance(profile, dict) else {}
+    parts = []
+    if isinstance(skills, dict):
+        for value in skills.values():
+            if isinstance(value, list):
+                parts.extend(str(v) for v in value)
+            elif value:
+                parts.append(str(value))
+    return " ".join(parts).lower()
+
+
+def detect_central_stack_gap(full_description: str, profile=None) -> list:
+    """Named specialist stacks required by the posting but absent from the
+    candidate profile. Requirement context is checked in a window around
+    each mention so a passing integration mention does not cap a good role."""
+    text = full_description or ""
+    owned = _profile_skill_text(profile)
+    missing = []
+    for label, pattern in _SPECIALIST_STACKS.items():
+        if re.search(pattern, owned, re.IGNORECASE):
+            continue
+        for match in re.finditer(pattern, text, re.IGNORECASE):
+            window = text[max(0, match.start() - 160):match.end() + 160]
+            if _REQUIREMENT_CONTEXT_RE.search(window):
+                missing.append(label)
+                break
+    return missing
+
+
+def apply_calibration_caps(score, full_description: str, profile=None):
+    """Deterministic score ceilings the model cannot talk past.
+
+    Returns (capped_score, caps) where caps are human-readable reasons.
+    Hard language is handled separately as a blocker lock; this function
+    covers the softer calibration failures: intermediate language and a
+    central specialist stack the candidate does not have.
+    """
+    if score is None:
+        return score, []
+    caps = []
+    capped = score
+    if detect_language_requirement_tier(full_description) == "intermediate":
+        ceiling = THRESHOLD_APPLY - 1
+        if capped > ceiling:
+            capped = ceiling
+        caps.append("intermediate language requirement caps score at REVIEW")
+    missing = detect_central_stack_gap(full_description, profile=profile)
+    if len(missing) >= 2:
+        ceiling = THRESHOLD_REVIEW - 1
+        if capped > ceiling:
+            capped = ceiling
+        caps.append(
+            "central specialist stack absent from profile ("
+            + ", ".join(missing) + ") caps score below REVIEW")
+    elif len(missing) == 1:
+        ceiling = THRESHOLD_APPLY - 1
+        if capped > ceiling:
+            capped = ceiling
+        caps.append(
+            f"specialist stack absent from profile ({missing[0]}) caps score at REVIEW")
+    return capped, caps
 
 def _excerpt(text: str) -> str:
     """Head+tail window: Swiss postings put the Requirements/Anforderungen
@@ -635,8 +724,12 @@ def evaluate_job(job):
                   f"cannot support an APPLY-band score")
             score = THRESHOLD_APPLY - 1
 
-        if score is not None and _is_borderline(score):
+        score, calibration_caps = apply_calibration_caps(score, desc_full)
+        if calibration_caps:
+            print(f"  calibration caps: {'; '.join(calibration_caps)}")
+        if score is not None and _is_borderline(score) and not calibration_caps:
             ev, score = _median_of_three(prompt, ev, score, title, company)
+            score, calibration_caps = apply_calibration_caps(score, desc_full)
         if score is None:
             # A missing/invalid score is an evaluation failure, NOT a silent
             # 50/SKIP -- the old default fabricated exactly the kind of score
@@ -686,6 +779,7 @@ def evaluate_job(job):
 
         # Concerns always surface, regardless of tier (a real bug used to
         # drop them for APPLY-tier jobs -- exactly where they matter most).
+        soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
         red_flags = [f"Blocker: {b}" for b in real_blockers] + soft_concerns
         if insufficient_info:
             if is_truncated_description(desc_full):
@@ -735,6 +829,7 @@ def evaluate_job(job):
             "hard_blockers": real_blockers,
             "insufficient_info": insufficient_info,
             "language_gap_intermediate": language_gap_intermediate,
+            "calibration_caps": calibration_caps,
             "key_match_points": key_match_points,
             "red_flags": red_flags,
             "job": _job_block(resolved_job),
