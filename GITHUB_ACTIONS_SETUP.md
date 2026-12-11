@@ -130,7 +130,12 @@ python src/approval_gate.py revoke <approval_id> --approver <you>
 ```
 
 Approvals expire, are single-use, and a document edited after approval no
-longer matches its hash, so execution blocks. Legacy `data/`, `digests/`,
+longer matches its hash, so execution blocks. Verified document bundles
+request their pending approval automatically from the document gate
+(`src/document_gate.py`), bound to the bundle hash of the exact draft and
+rendered files; blocked drafts request nothing and deliver nothing. Pass
+`DOCUMENT_GERMAN_LEVEL` / `DOCUMENT_AVAILABILITY_PHRASE` through the
+workflow `env:` blocks only when they should override the profile values. Legacy `data/`, `digests/`,
 `tracker/` and `generated_docs/` migrate dry-run-first with
 `migrate_legacy_operational_data` in `src/private_storage.py`; see
 `docs/PRIVACY.md`.

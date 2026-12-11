@@ -98,29 +98,48 @@ DOCS_MANIFEST = os.path.join("digests", "generated_docs_latest.json")
 
 
 def claims_review_html(folder, limit=6):
-    """What the claim verifier (agents/claim_verifier.py) found in a
-    generated CV summary + letter, as a short HTML block for the e-mail.
-
-    Read from the folder's ai_summary.json, which is gitignored: the claims
-    are sentences about the candidate and never go near the public repo or
-    the CI log. The e-mail is the one place he reads them.
-
-    "" when there was no review to show (check off, or an old folder)."""
+    """Document-gate outcome for one generated folder, as HTML for the
+    candidate's own e-mail. Blocked drafts list the open questions and
+    carry no documents; verified drafts say every claim matched. Read
+    from the gitignored folder files; claims never enter the public
+    manifest or CI log."""
+    try:
+        with open(os.path.join(folder, "document_gate.json"),
+                  encoding="utf-8") as f:
+            gate = json.load(f) or {}
+    except (OSError, ValueError, TypeError):
+        gate = {}
+    if gate.get("status") == "blocked":
+        questions = gate.get("questions") or []
+        rows = "".join(
+            f'<li>{esc(q.get("question"))}</li>' for q in questions[:limit])
+        more = (f'<li style="color:#888;">and {len(questions) - limit} '
+                "more questions in document_gate.json</li>"
+                if len(questions) > limit else "")
+        return ('<br><span style="color:#b3402e;">Document gate blocked '
+                "this draft: no CV or cover letter was rendered or "
+                "attached. Decide these questions first; nothing was "
+                f'rewritten:</span><ul style="margin:4px 0;">{rows}{more}</ul>')
     try:
         with open(os.path.join(folder, "ai_summary.json"), encoding="utf-8") as f:
-            review = (json.load(f) or {}).get("claims_review") or {}
+            data = json.load(f) or {}
     except (OSError, ValueError, TypeError):
         return ""
+    review = data.get("claims_review") or {}
     status = review.get("status")
     if status == "incomplete":
         return ('<br><span style="color:#b3701a;">Fact check did not finish: '
-                'read every sentence against your CV before sending.</span>')
+                'the document gate blocked delivery.</span>')
     if status != "checked":
         return ""
     items = review.get("to_confirm") or []
     if not items:
+        approval = (data.get("document_gate") or {}).get("approval_id")
+        suffix = (f' Approval {esc(approval)} is pending for the exact '
+                  "verified bundle." if approval else "")
         return (f'<br><span style="color:#2e7d32;">Fact check: all '
-                f'{esc(review.get("claims", 0))} claims match your verified facts.</span>')
+                f'{esc(review.get("claims", 0))} claims match your verified '
+                f'facts.{suffix}</span>')
     rows = "".join(
         f'<li>{esc(c.get("claim"))}'
         + (f' <span style="color:#888;">({esc(c.get("rail") or c.get("reason"))})</span>'
@@ -160,7 +179,9 @@ def load_generated_docs():
         # Only announce files that are actually here. A missing PDF would
         # promise the candidate an attachment that never arrives.
         files = [f for f in (doc.get("files") or []) if os.path.isfile(f)]
-        if files:
+        # Blocked drafts have no files by design; they still announce,
+        # with their open questions, so the human decision is not lost.
+        if files or doc.get("claims_status") == "blocked":
             fresh.append({**doc, "files": files})
     return fresh
 
@@ -404,6 +425,9 @@ def format_digest_as_html(digest):
                if d.get("score") is not None else "")
             + (f'<br><a href="{safe_url(d["link"])}">Download CV and cover letter</a>'
                if d.get("link") else
+               '<br><span style="color:#b3402e;">Blocked at the document '
+               'gate: no documents attached.</span>'
+               if d.get("claims_status") == "blocked" else
                f'<br><span style="color:#888;">CV and cover letter attached to this e-mail'
                f' ({len(d.get("files") or [])} files)</span>')
             + (claims_review_html(d["folder"]) if d.get("folder") else "")
@@ -414,7 +438,7 @@ def format_digest_as_html(digest):
                 <div style="margin-top: 30px; padding: 20px; background-color: #fff8e6; border-radius: 8px; border-left: 4px solid #f0a020;">
                     <h3 style="margin-top: 0; color: #b3701a;">Application materials ready</h3>
                     <p style="margin: 10px 0; color: #555;">
-                        Tailored documents were generated for the job{'s' if len(docs) > 1 else ''} below.
+                        Verified documents and blocked drafts from this run are below.
                         Nothing has been sent to any employer.
                     </p>
                     <ul style="margin: 10px 0 0 0; padding-left: 20px;">{rows}</ul>

@@ -15,12 +15,18 @@ Two verifiers:
   --mode agent    the tool-calling agent on Kimi -- real API calls, about
                   3-5 per sentence; the run prints the calls and tokens used
 
+Longer fictional drafts (drafts.json) measure the same gate on messy
+multi-paragraph text: clean drafts must pass, invented drafts bury one
+unsupported claim among true ones and must be flagged.
+
 Usage:
   python agents/claim_eval.py --mode lexical
+  python agents/claim_eval.py --mode lexical --drafts
   python agents/claim_eval.py --mode agent --out evals/claims/last_run.json
 """
 import argparse
 import json
+import re
 import os
 import sys
 import time
@@ -92,23 +98,97 @@ def run_agent_eval(client, fb, cases, pause=0.0):
     return out, totals
 
 
+def load_drafts(eval_dir=EVAL_DIR):
+    with open(os.path.join(eval_dir, "drafts.json"), encoding="utf-8") as f:
+        return json.load(f)["drafts"]
+
+
+_SKIP_SENTENCE = re.compile(
+    r"^(dear |kind regards|alex example|i would welcome)", re.IGNORECASE)
+
+
+def _draft_sentences(text):
+    parts = re.split(r"(?<=[.!?])\s+|\n+", str(text or ""))
+    return [p.strip() for p in parts
+            if p.strip() and not _SKIP_SENTENCE.match(p.strip())]
+
+
+def run_draft_lexical(fb, drafts):
+    """Sentence-level lexical baseline over whole drafts. A draft is
+    flagged when any factual sentence is to_confirm. Greetings and
+    sign-offs are not claims and are skipped; everything else counts,
+    which is why this baseline false-alarms on paraphrase."""
+    out = []
+    for draft in drafts:
+        verdicts = [cv.lexical_verify(sentence, fb)[0]
+                    for sentence in _draft_sentences(draft["text"])]
+        out.append({"text": draft["id"], "label": draft["label"],
+                    "flagged": cv.TO_CONFIRM in verdicts,
+                    "sentences": len(verdicts)})
+    return out
+
+
+def run_draft_agent(client, fb, drafts, pause=0.0):
+    """Whole-draft agent verification, as the document gate runs it."""
+    out = []
+    totals = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0,
+              "incomplete": 0, "models": []}
+    for draft in drafts:
+        review = cv.verify_draft(client, draft["text"], fb)
+        totals["calls"] += review["iterations"]
+        totals["prompt_tokens"] += review["usage"].get("prompt_tokens", 0)
+        totals["completion_tokens"] += review["usage"].get("completion_tokens", 0)
+        model = review["usage"].get("model")
+        if model and model not in totals["models"]:
+            totals["models"].append(model)
+        incomplete = review["status"] != "checked"
+        totals["incomplete"] += incomplete
+        out.append({"text": draft["id"], "label": draft["label"],
+                    "flagged": incomplete or bool(review["to_confirm"]),
+                    "status": review["status"], "error": review["error"],
+                    "claims": review["claims"], "log": review["log"]})
+        if pause:
+            time.sleep(pause)
+    return out, totals
+
+
+def score_drafts(results):
+    """Draft labels are clean/invented; map clean onto the sentence
+    metric's true bucket so one scorer serves both evals."""
+    mapped = [{**r, "label": "true" if r["label"] == "clean" else r["label"]}
+              for r in results]
+    return score(mapped)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     ap.add_argument("--mode", choices=["lexical", "agent"], default="lexical")
     ap.add_argument("--out", help="write per-case results and metrics as JSON")
     ap.add_argument("--pause", type=float, default=0.0,
                     help="seconds between cases (agent mode, rate limits)")
+    ap.add_argument("--drafts", action="store_true",
+                    help="run the longer fictional drafts eval instead of "
+                         "single sentences")
     args = ap.parse_args(argv)
 
     fb, cases = load_eval()
     totals = None
-    if args.mode == "lexical":
+    if args.drafts:
+        drafts = load_drafts()
+        if args.mode == "lexical":
+            results = run_draft_lexical(fb, drafts)
+        else:
+            from kimi_client import KimiClient
+            results, totals = run_draft_agent(
+                KimiClient(), fb, drafts, pause=args.pause)
+        metrics = score_drafts(results)
+    elif args.mode == "lexical":
         results = run_lexical(fb, cases)
+        metrics = score(results)
     else:
         from kimi_client import KimiClient
         results, totals = run_agent_eval(KimiClient(), fb, cases, pause=args.pause)
-
-    metrics = score(results)
+        metrics = score(results)
     print(f"mode={args.mode} facts={len(fb)} cases={metrics['cases']}")
     print(f"caught invented: {metrics['caught']}/{metrics['invented']} "
           f"({metrics['caught_rate']:.0%})")

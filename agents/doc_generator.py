@@ -6,7 +6,10 @@ from gdrive_uploader import upload_cv_cl, GDRIVE_AVAILABLE as GDRIVE_UPLOADER_AV
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from email_notifier import send_email, claims_review_html
 import claim_verifier
+import document_gate
 import fact_base
+from approval_gate import ApprovalGate, file_hash
+from private_storage import PrivateStorage
 
 KIMI_TIMEOUT = 30
 # Written by main(), read by agents/email_notifier.py so the daily digest
@@ -23,9 +26,9 @@ DELIVER_FORMATS = tuple(
     f.strip().lower() for f in os.environ.get("DELIVER_FORMATS", ".docx").split(",")
     if f.strip())
 
-# Opt-out switch for the claim check (CLAIM_CHECK=0). On by default: it is
-# a handful of calls per APPLY job, and the alternative is a letter nobody
-# checked.
+# The claim check is a blocking gate, not advice. CLAIM_CHECK=0 no longer
+# delivers unchecked documents: it blocks generation at the document gate
+# (src/document_gate.py) with an open question for the human.
 CLAIM_CHECK = os.environ.get("CLAIM_CHECK", "1").strip() != "0"
 
 
@@ -686,9 +689,10 @@ def _review_claims(client, fb, summary, letter, job_text):
 
     Returns what goes into ai_summary.json (gitignored, never committed):
     status checked|incomplete|off|skipped, the claims to confirm with the
-    reason each was flagged, and the decision log. A failure here never
-    costs the documents -- it only means the review says "incomplete", and
-    an incomplete review is never presented as a clean one.
+    reason each was flagged, and the decision log. Anything but a finished
+    check with zero flags blocks the documents at the document gate; an
+    incomplete review is never presented as a clean one and never
+    delivered.
 
     Only COUNTS are printed: CI logs of this repo are public, and a claim
     is a sentence about the candidate."""
@@ -705,6 +709,10 @@ def _review_claims(client, fb, summary, letter, job_text):
                 "to_confirm": [], "claims": 0}
     review = {"status": r["status"],
               "claims": len(r["claims"]),
+              "fact_ids": sorted({fid for c in r["claims"]
+                                  if c["verdict"] == "supported"
+                                  for fid in c.get("fact_ids") or []}),
+              "claims_detail": r["claims"],
               "to_confirm": [{"claim": c["claim"], "reason": c["reason"], "rail": c["rail"]}
                              for c in r["to_confirm"]],
               "error": r["error"],
@@ -714,6 +722,60 @@ def _review_claims(client, fb, summary, letter, job_text):
     print(f"  [claims] {review['status']}: {review['claims']} claim(s), "
           f"{len(review['to_confirm'])} to confirm, {r['iterations']} call(s)")
     return review
+
+
+def _job_id(ev, job, safe_name):
+    return str(job.get("id") or ev.get("job_id") or safe_name)
+
+
+def _clear_rendered(folder):
+    """Remove rendered documents and draft copies from a folder.
+
+    A blocked draft must not leave yesterday's verified files behind for
+    the manifest or the digest to deliver by accident."""
+    for name in os.listdir(folder):
+        if name.lower().endswith((".pdf", ".docx")) or name in (
+                "ai_summary.json", "verification.json"):
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError:
+                pass
+
+
+def _write_blocked(folder, gate, review, score, job_id):
+    """Record a blocked draft for the human decision: questions and
+    violations, counts and hashes. The draft text is not stored or
+    delivered, and no document is rendered."""
+    _clear_rendered(folder)
+    save_json(os.path.join(folder, "document_gate.json"), {
+        "status": "blocked",
+        "score": score,
+        "job_id": job_id,
+        "draft_sha256": gate["draft_sha256"],
+        "claims": gate["claims"],
+        "to_confirm": gate["to_confirm"],
+        "fact_ids": gate["fact_ids"],
+        "violations": gate["violations"],
+        "questions": gate["questions"],
+        "claims_review": {"status": review.get("status"),
+                          "claims": review.get("claims", 0),
+                          "to_confirm": review.get("to_confirm") or []},
+        "trace": document_gate.trace_entry(gate, job_id=job_id),
+    })
+    print(f"  [document gate] BLOCKED: {gate['to_confirm']} unsupported "
+          f"claim(s), {len(gate['violations'])} rule violation(s), "
+          f"{len(gate['questions'])} open question(s). "
+          "No document rendered or delivered.")
+    return folder
+
+
+def _trace_gate(entry):
+    """Metadata-only gate trace into private storage. A trace failure
+    never delivers a document by itself; it is reported by count."""
+    try:
+        PrivateStorage().append_jsonl("trace", "document_gate.jsonl", entry)
+    except Exception as e:
+        print(f"  [document gate] trace not recorded: {type(e).__name__}")
 
 
 def generate_docs_for_job(client, profile, ev: dict, gen_dir: str = "generated_docs",
@@ -761,68 +823,90 @@ def generate_docs_for_job(client, profile, ev: dict, gen_dir: str = "generated_d
         return None
     time.sleep(1.5)
     review = _review_claims(client, fb, summary, letter, desc)
+    job_id = _job_id(ev, job, safe_name)
+    gate = document_gate.evaluate(review, summary, letter, profile=profile,
+                                  ev=ev, photo_in_letter=False)
+    if gate["status"] != "verified":
+        _trace_gate(document_gate.trace_entry(gate, job_id=job_id))
+        return _write_blocked(folder, gate, review, score, job_id)
+    if not FPDF_AVAILABLE:
+        gate = {**gate, "status": "blocked",
+                "questions": gate["questions"] + [{
+                    "code": "renderer_unavailable",
+                    "question": "PDF rendering is unavailable, so no "
+                                "verified document bundle can be produced."}]}
+        _trace_gate(document_gate.trace_entry(gate, job_id=job_id))
+        return _write_blocked(folder, gate, review, score, job_id)
 
-    if FPDF_AVAILABLE:
-        cv_pdf(profile, job, summary, os.path.join(folder, f"CV_{safe_name}.pdf"))
-        cl_pdf(profile, letter, title, company, location, os.path.join(folder, f"CL_{safe_name}.pdf"))
-        # Editable twins. The PDF is the copy that gets sent; the .docx exists
-        # so a sentence the model got wrong can be fixed without retyping the
-        # whole document. A failure here must never cost the PDFs.
-        if DOCX_AVAILABLE:
-            try:
-                cv_docx(profile, job, summary, os.path.join(folder, f"CV_{safe_name}.docx"))
-                cl_docx(profile, letter, title, company, location,
-                        os.path.join(folder, f"CL_{safe_name}.docx"))
-            except Exception as e:
-                print(f"  [docx] Editable copies failed (continuing): "
-                      f"{type(e).__name__}: {str(e)[:120]}")
-        save_json(os.path.join(folder, "ai_summary.json"), {"summary": summary, "letter": letter, "score": score,
-                   "claims_review": review})
-        print(f"  Saved to {folder}/")
+    cv_pdf(profile, job, summary, os.path.join(folder, f"CV_{safe_name}.pdf"))
+    cl_pdf(profile, letter, title, company, location, os.path.join(folder, f"CL_{safe_name}.pdf"))
+    # Editable twins. The PDF is the copy that gets sent; the .docx exists
+    # so a sentence the model got wrong can be fixed without retyping the
+    # whole document. A failure here must never cost the PDFs. Any later
+    # edit of either copy changes its hash and invalidates verification
+    # and approval, which is the point of binding both.
+    if DOCX_AVAILABLE:
+        try:
+            cv_docx(profile, job, summary, os.path.join(folder, f"CV_{safe_name}.docx"))
+            cl_docx(profile, letter, title, company, location,
+                    os.path.join(folder, f"CL_{safe_name}.docx"))
+        except Exception as e:
+            print(f"  [docx] Editable copies failed (continuing): "
+                  f"{type(e).__name__}: {str(e)[:120]}")
+    rendered = sorted(f for f in os.listdir(folder)
+                      if f.lower().endswith((".pdf", ".docx")))
+    file_hashes = {name: file_hash(os.path.join(folder, name))
+                   for name in rendered}
+    bundle = document_gate.bundle_hash(gate["draft_sha256"], file_hashes)
+    try:
+        approval = ApprovalGate().request(
+            job_id, "submit_application", bundle, "document_gate")
+    except Exception as e:
+        gate = {**gate, "status": "blocked",
+                "questions": gate["questions"] + [{
+                    "code": "approval_gate_unavailable",
+                    "question": "The approval gate could not record a "
+                                f"request ({type(e).__name__}); documents "
+                                "were not delivered."}]}
+        _trace_gate(document_gate.trace_entry(gate, job_id=job_id))
+        return _write_blocked(folder, gate, review, score, job_id)
+    verification = document_gate.verification_record(
+        gate, file_hashes, approval_id=approval["approval_id"])
+    _trace_gate(document_gate.trace_entry(
+        gate, job_id=job_id, approval_id=approval["approval_id"],
+        bundle_sha256=bundle))
+    save_json(os.path.join(folder, "verification.json"), verification)
+    try:
+        os.remove(os.path.join(folder, "document_gate.json"))
+    except OSError:
+        pass
+    save_json(os.path.join(folder, "ai_summary.json"),
+              {"summary": summary, "letter": letter, "score": score,
+               "claims_review": review, "document_gate": verification})
+    print(f"  [document gate] VERIFIED: {gate['claims']} claim(s), "
+          f"approval {approval['approval_id']} pending for the bundle.")
+    print(f"  Saved to {folder}/")
 
-        drive_link = ""
-
-        # Upload to Google Drive. The returned folder link, when there is
-        # one, is what turns the digest's "attached to this e-mail" into a
-        # download link -- which is the shape the candidate asked for.
-        if GDRIVE_UPLOADER_AVAILABLE:
-            try:
-                uploaded = upload_cv_cl(folder, company, title) or {}
-                drive_link = uploaded.get("folder_link", "")
-            except Exception as e:
-                print(f"  [GDrive] Upload failed (continuing): {e}")
-
-        # Record the link where main() can find it when it builds the digest
-        # manifest. ai_summary.json already travels with the folder, and
-        # rewriting it is cheaper than threading a second return value
-        # through a function add_job.py also calls.
-        save_json(os.path.join(folder, "ai_summary.json"),
-                  {"summary": summary, "letter": letter, "score": score,
-                   "claims_review": review, "drive_link": drive_link})
-
-        # Mail the PDFs to the candidate. Independent of Drive on purpose:
-        # Drive is the one that has been silently failing, and a generated
-        # document that reaches nobody is the same as no document.
-        #
-        # mail=False in the daily batch: sending one e-mail per APPLY job
-        # buried the notice in a second inbox thread. main() records the
-        # documents in a manifest instead and the digest e-mail, which the
-        # candidate already reads once a day, announces and carries them.
-        # add_job.py keeps mail=True: it runs alone, with no digest to ride.
-        if mail:
-            try:
-                _email_docs_to_candidate(
-                    folder, title, company, score,
-                    sorted(os.path.join(folder, f) for f in os.listdir(folder)
-                           if f.lower().endswith(DELIVER_FORMATS)),
-                )
-            except Exception as e:
-                print(f"  [mail] Failed (continuing): {type(e).__name__}: {str(e)[:120]}")
-    else:
-        save_json(os.path.join(folder, "ai_summary.json"), {"summary": summary, "letter": letter, "score": score,
-                   "claims_review": review})
-        print(f"  Saved JSON only (fpdf2 missing): {folder}/")
-
+    drive_link = ""
+    if GDRIVE_UPLOADER_AVAILABLE:
+        try:
+            uploaded = upload_cv_cl(folder, company, title) or {}
+            drive_link = uploaded.get("folder_link", "")
+        except Exception as e:
+            print(f"  [GDrive] Upload failed (continuing): {e}")
+    save_json(os.path.join(folder, "ai_summary.json"),
+              {"summary": summary, "letter": letter, "score": score,
+               "claims_review": review, "document_gate": verification,
+               "drive_link": drive_link})
+    if mail:
+        try:
+            _email_docs_to_candidate(
+                folder, title, company, score,
+                sorted(os.path.join(folder, f) for f in rendered
+                       if f.lower().endswith(DELIVER_FORMATS)),
+            )
+        except Exception as e:
+            print(f"  [mail] Failed (continuing): {type(e).__name__}: {str(e)[:120]}")
     return folder
 
 
@@ -849,20 +933,29 @@ def main():
         # attaching the PDFs. Empty (Drive unconfigured or failed) keeps the
         # attachment path, so the documents reach him either way.
         saved = load_json(os.path.join(folder, "ai_summary.json")) or {}
+        blocked = load_json(os.path.join(folder, "document_gate.json")) or {}
         link = saved.get("drive_link", "")
-        review_of = saved.get("claims_review") or {}
+        review_of = saved.get("claims_review") or blocked.get("claims_review") or {}
+        gate_of = saved.get("document_gate") or {}
+        verified = gate_of.get("status") == "verified"
         manifest.append({
             "title": job.get("title", "Job"),
             "company": job.get("company", "Company"),
             "score": ev.get("score"),
             "folder": folder,
-            "link": link,
-            # Counts only: this manifest is committed to the public repo.
-            # The claims themselves stay in the gitignored folder.
-            "claims_status": (review_of.get("status") or "none"),
-            "to_confirm": len(review_of.get("to_confirm") or []),
-            "files": sorted(os.path.join(folder, f) for f in os.listdir(folder)
-                            if f.lower().endswith((".pdf", ".docx"))),
+            "link": link if verified else "",
+            # Counts and ids only: this manifest is committed to the
+            # public repo. Claims and questions stay in the gitignored
+            # folder; blocked drafts list no files at all.
+            "claims_status": "verified" if verified else "blocked",
+            "to_confirm": (len(review_of.get("to_confirm") or [])
+                           if verified else blocked.get("to_confirm", 0)),
+            "questions": 0 if verified else len(blocked.get("questions") or []),
+            "approval_id": gate_of.get("approval_id"),
+            "files": (sorted(os.path.join(folder, f)
+                             for f in os.listdir(folder)
+                             if f.lower().endswith((".pdf", ".docx")))
+                      if verified else []),
         })
 
     # The digest e-mail reads this and announces (and carries) the documents,
@@ -871,8 +964,10 @@ def main():
 
     # Say so out loud. This step used to print absolutely nothing when no job
     # reached APPLY, which is indistinguishable from a crash in the CI log.
-    print(f"[doc_generator] {len(manifest)} job(s) got tailored documents "
-          f"out of {len(evals)} evaluated (only APPLY qualifies). "
+    verified = sum(1 for m in manifest if m["claims_status"] == "verified")
+    print(f"[doc_generator] {verified} job(s) got verified tailored "
+          f"documents, {len(manifest) - verified} blocked at the document "
+          f"gate, out of {len(evals)} evaluated (only APPLY qualifies). "
           f"Manifest: {DOCS_MANIFEST}")
 
 if __name__ == "__main__":

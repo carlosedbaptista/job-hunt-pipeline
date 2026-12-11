@@ -434,5 +434,8 @@ class TestReviewInTheEmail:
     def test_public_manifest_carries_counts_not_claims(self):
         src = open(os.path.join(ROOT, "agents", "doc_generator.py"), encoding="utf-8").read()
         manifest = src[src.index("manifest.append({"):src.index("save_json(DOCS_MANIFEST")]
-        assert '"to_confirm": len(' in manifest
-        assert "claims_review" not in manifest.replace('get("claims_review")', "")
+        assert '"questions":' in manifest
+        assert '"approval_id":' in manifest
+        # Counts and ids only: no claim or question text in the manifest.
+        assert "blocked.get(\"questions\")" in manifest
+        assert '"question":' not in manifest
