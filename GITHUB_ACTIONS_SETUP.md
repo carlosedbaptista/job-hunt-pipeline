@@ -108,6 +108,33 @@ so wire one of these in the private copy:
    gate on `should_run` so the off-season triggers no-op.
 
 
+## Approval gate and private storage in the private copy
+
+Operational state (approvals, audit trail, run state, history) belongs in
+private storage outside git: set `PRIVATE_STORAGE_DIR` to a path on a
+private volume or synced private directory that the private copy can
+reach, and pass it (plus optional `APPROVAL_TTL_HOURS`, default 72)
+through the workflow `env:` blocks. A root inside any git worktree is
+refused by `src/private_storage.py`, so pointing it at the checkout fails
+loudly instead of committing operational data. The public release cannot
+write workflow files, so this wiring is private-copy setup, like the
+schedule and budget variables above.
+
+External actions require a recorded human approval bound to the job, the
+action and the document hash. Agents may request; only you approve:
+
+```bash
+python src/approval_gate.py list --state pending
+python src/approval_gate.py approve <approval_id> --approver <you>
+python src/approval_gate.py revoke <approval_id> --approver <you>
+```
+
+Approvals expire, are single-use, and a document edited after approval no
+longer matches its hash, so execution blocks. Legacy `data/`, `digests/`,
+`tracker/` and `generated_docs/` migrate dry-run-first with
+`migrate_legacy_operational_data` in `src/private_storage.py`; see
+`docs/PRIVACY.md`.
+
 ## Running it by hand
 
 *Actions → Job Hunt Daily Pipeline → Run workflow*, with three inputs, all

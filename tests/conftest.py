@@ -50,3 +50,10 @@ def _no_borderline_resampling(monkeypatch):
     In the suite that triples the mocked calls and adds a real sleep between
     them for no benefit, so it is off unless a test asks for it."""
     monkeypatch.setenv("BORDERLINE_SAMPLES", "0")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_private_storage(tmp_path, monkeypatch):
+    """Approvals/audit state is operational data. No test may read or write
+    the owner's real private storage: point it at a scratch directory."""
+    monkeypatch.setenv("PRIVATE_STORAGE_DIR", str(tmp_path / "private-storage"))

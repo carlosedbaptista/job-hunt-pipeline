@@ -10,7 +10,10 @@ ones worth applying to. It runs on a schedule on GitHub Actions. No server.
 
 **It drafts; it never applies.** No application, e-mail or form ever goes to
 an employer: every message the pipeline sends goes to the candidate's own
-inbox, and applying stays a manual step.
+inbox, and applying stays a manual step. External actions are not merely
+absent, they are gated: `src/approval_gate.py` records a human approval
+bound to one job, one action and one document hash, and the guarded
+executor refuses to run without a live one.
 [`tests/test_nothing_sent_to_employers.py`](tests/test_nothing_sent_to_employers.py)
 fails the build if that stops being true.
 
@@ -168,7 +171,9 @@ leftover budget re-scoring last week's borderline jobs. Its floor is code —
 any failure runs the legacy stage chain, so a bad orchestrator day is
 indistinguishable from the pipeline before it existed. Every private run writes an orchestrator log in its private storage: what it
 looked at, what it did, why. Those logs are operational data and are not
-tracked in this public release.
+tracked in this public release. Its toolbox is closed and least-privilege:
+it can read how many approvals are waiting on the human, but no tool can
+approve, reject or submit anything.
 
 The **claim verifier** ([`agents/claim_verifier.py`](agents/claim_verifier.py))
 reads every generated CV summary and cover letter before the candidate does.
@@ -261,6 +266,43 @@ it, because GitHub cron is UTC-only and this public release cannot write
 workflow files.
 
 ---
+
+## Approval gate and private storage
+
+Human approval is recorded state, not a promise. An agent may request
+approval for one external action (`submit_application`,
+`send_email_to_employer`, `send_followup_to_employer`, `upload_document`,
+`external_contact`); only the human approves, through the gate CLI in the
+private copy:
+
+```bash
+python src/approval_gate.py request --job-id <id> \
+  --action submit_application --document path/to/CV.pdf
+python src/approval_gate.py approve <approval_id> --approver <you>
+python src/approval_gate.py list --state pending
+```
+
+The approval binds the job, the action and the SHA-256 of the exact
+document bytes. Edit the document after approving and the hash no longer
+matches: execution is blocked. Approvals expire (72 hours by default,
+`APPROVAL_TTL_HOURS`), can be rejected or revoked, and are single-use: the
+guarded executor consumes the approval before running, so a crash halfway
+through an external action can never silently retry it. The audit trail
+records metadata only: ids, action, transitions, timestamps, approver and
+document hash, never document or posting content.
+
+Approvals, audit trail, run state and history live in private storage
+([`src/private_storage.py`](src/private_storage.py)), outside git by
+construction. `PRIVATE_STORAGE_DIR` points at a private volume or synced
+private directory; the default is a per-user data directory. A root inside
+any git worktree is refused, public or private, because operational data
+committed to a private repository still lives in git history forever.
+Writes are atomic with owner-only permissions. Legacy `data/`, `digests/`,
+`tracker/` and `generated_docs/` directories migrate with a dry-run-first,
+metadata-manifest copy that never deletes the source; see
+[`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+---
 ## Architecture
 
 ```
@@ -286,6 +328,10 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
   |-- Document generator     tailored CV and cover letter, PDF and .docx,
   |                          written from facts retrieved per job (BM25)
   |-- Claim verifier         tool-using; flags claims not in the fact base
+  |-- Approval gate          recorded human approval, single-use,
+  |                          bound to job + action + document hash
+  |-- Private storage        approvals/audit/state/history outside git;
+  |                          git-worktree roots refused
   |-- Kimi resilience        bounded retries, optional fallback Kimi
   |                          model, run budget, attempt trace
   |-- Google Drive (OAuth2, drive.file scope)
@@ -296,10 +342,10 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
 |---|---|
 | Language | Python 3.11 |
 | LLM | Kimi (Moonshot), `kimi-k2.6`, optional fallback Kimi model |
-| Storage | SQLite, JSON artefacts |
+| Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 664, LLM mocked, no network |
+| Tests | 682, LLM mocked, no network |
 
 ---
 
@@ -358,6 +404,8 @@ this repository and restored in CI from base64 secrets. Model configuration
 is environment-only: `KIMI_API_KEY`, optional `KIMI_MODEL` and
 `KIMI_MODEL_FALLBACK`, and the optional run budget
 `MODEL_RUN_MAX_CALLS` / `MODEL_RUN_MAX_COST_USD` (see `.env.example`).
+Operational state goes to `PRIVATE_STORAGE_DIR` (outside any checkout;
+approval lifetime is `APPROVAL_TTL_HOURS`, default 72).
 
 **Run your own copy in a private repository.** Use *Use this template → Private*;
 never fork it, because forks of public repositories are public. The workflows
@@ -396,7 +444,9 @@ dense swap.
 Read these before you adopt it.
 
 - **It drafts, it never sends.** Nothing goes to an employer or a form. That is
-  a design rule, not a missing feature.
+  a design rule, not a missing feature. The approval gate records the human
+  decision an external action would need; wiring a real submission channel
+  behind it remains a deliberate, separate step.
 - **Source coverage is explicit, not magic.** Adzuna covers Switzerland
   through its official API and publishes no UAE endpoint. UAE coverage
   comes from manually created alert e-mails (LinkedIn, Indeed, Glassdoor,
