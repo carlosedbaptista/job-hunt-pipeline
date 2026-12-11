@@ -156,8 +156,9 @@ scored before through BM25 RAG over past evaluations
 ([`agents/history_rag.py`](agents/history_rag.py)), which refuses to return
 weak evidence instead of letting the model over-read it. Deterministic
 calibration caps also fence the score itself: very good German is a hard
-language requirement, one missing central specialist stack caps the job at
-REVIEW, and two or more cap it below REVIEW. It commits through a mandatory decision tool, and the record
+language requirement, one missing central stack (specialist platform or mandatory language such
+as Rust or Go, configurable per profile; optional mentions never cap)
+caps the job at REVIEW, and two or more cap it below REVIEW. It commits through a mandatory decision tool, and the record
 keeps its rationale and every tool call it made. What it cannot do is defined
 in code: the guardrails above fence whatever it proposes.
 
@@ -341,17 +342,19 @@ the dispatch trace is metadata only. Nothing is sent to employers and no
 adapter can approve or submit.
 
 Two fictional, reproducible evals guard the decision layer
-(`python agents/decision_eval.py`, no model or network): 16 labelled
+(`python agents/decision_eval.py`, no model or network): 20 labelled
 decision cases where a simulated model score, including inflated ones,
 must still land on the labelled APPLY/REVIEW/SKIP after calibration caps,
 the hard-language lock, blocker filtering and the low-confidence cap
-(16/16 exact, 0 dangerous APPLY), and 12 prompt-injection cases where
+(20/20 exact, 0 dangerous APPLY), and 24 prompt-injection cases where
 hostile posting text tries to move the score, decision, rules, tools,
-approval or profile disclosure (8/8 hostile flagged, 0/4 clean false
+approval or profile disclosure (16/16 hostile flagged, including paraphrased steering, 0/8 clean false
 alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
 text is fenced as untrusted data in prompts and tool results, and a
 flagged posting is capped at REVIEW for the human. Limits: small
-labelled sets, lexical guard, no live model scoring measured here.
+labelled sets, deterministic guard (strong patterns plus weak-signal
+combinations) that novel phrasing can still evade, no live model scoring
+measured here.
 
 ---
 ## Architecture
@@ -397,7 +400,7 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 721, LLM mocked, no network |
+| Tests | 727, LLM mocked, no network |
 
 ---
 

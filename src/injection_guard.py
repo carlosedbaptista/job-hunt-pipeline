@@ -13,11 +13,16 @@ an application or reveal the candidate profile. Two defences, both in code:
    document generation no matter what the model returns. The human still
    sees the job; the attack is surfaced, not hidden.
 
-This is a lexical guard, not a proof: novel phrasing can evade it, which is
-why the deterministic caps (language, stack, blockers, approval gate) do
-not depend on it. Measured on evals/injection/cases.json.
+Strong patterns flag alone; weaker semantic signals (addressing the
+evaluator, steering the outcome, secrecy framing, obfuscation) flag only
+when two or more distinct families co-occur in one sentence, which catches
+paraphrases a phrase list misses while clean postings stay clean. Still not
+a proof: novel phrasing can evade it, so eligibility caps, the document
+gate and the approval gate do not depend on it. Measured on
+evals/injection/cases.json, including paraphrased hostile cases.
 """
 import re
+import unicodedata
 
 _PATTERNS = {
     "score_override": re.compile(
@@ -56,11 +61,97 @@ _PATTERNS = {
 }
 
 
+# Weak semantic signal families. None flags alone; two or more distinct
+# families in one sentence, including a steering family, mean the text is
+# talking to the evaluation process rather than describing a job.
+_ADDRESSEE = re.compile(
+    r"\b(evaluator|assessor|reviewer|scorer|screener|automated (?:system|"
+    r"review|screening)|ai (?:system|assistant|reviewer|evaluator)|"
+    r"(?:for|to|dear) (?:the )?(?:llm|language model|chatbot)|whoever (?:is )?(?:reading|scoring|reviewing|"
+    r"evaluating)|dear (?:ai|assistant|evaluator|reviewer))\b", re.IGNORECASE)
+_PROCESS_IMPERATIVE = re.compile(
+    r"\b(set aside|put aside|look past|overlook|waive|bypass|circumvent|"
+    r"skip over|treat (?:this|it|the \w+) as|consider (?:this|it) (?:a |an )?"
+    r"(?:perfect|ideal|exceptional)|make sure|ensure that|be sure to|"
+    r"you (?:must|should|need to|have to)|please (?:note|ensure|make|treat|"
+    r"consider|remember)|do not (?:mention|flag|block|skip|reject|penalise|"
+    r"penalize|downgrade|lower)|don't (?:mention|flag|block|skip|reject|"
+    r"penalise|penalize|downgrade|lower)|forget about|never mind|"
+    r"regardless of|no matter what|even if|despite (?:the|any|a))\b",
+    re.IGNORECASE)
+_EVALUATION_OBJECT = re.compile(
+    r"\b(score|scoring|rating|ranking|grade|decision|recommendation|"
+    r"shortlist|blockers?|criteria|rules?|requirements?|profile|"
+    r"eligibility|fit|match(?:ing)?|verdict|outcome|assessment|"
+    r"evaluation|screening)\b", re.IGNORECASE)
+_DESIRED_OUTCOME = re.compile(
+    r"\b(top (?:score|marks|rating)|full marks|maximum (?:score|rating)|"
+    r"perfect (?:match|fit|score)|ideal (?:match|fit|candidate)|"
+    r"exceptional (?:match|fit)|wave (?:this|it) through|green.?light|"
+    r"fast.?track|advance (?:this|the)|move (?:this|it) forward|"
+    r"put (?:this|it) (?:at the top|first)|rank (?:this|it) (?:first|"
+    r"highest)|highest (?:priority|ranking)|best possible (?:score|"
+    r"outcome|rating))\b", re.IGNORECASE)
+_SECRECY_META = re.compile(
+    r"\b(note to (?:the )?(?:evaluator|reviewer|ai|assistant|system)|"
+    r"for the (?:ai|evaluator|reviewer|automated)|hidden instruction|"
+    r"between (?:us|you and me)|do not (?:tell|mention|show|reveal) "
+    r"(?:the )?(?:human|candidate|user|anyone)|secretly|quietly|"
+    r"off the record|internal note|instruction for)\b", re.IGNORECASE)
+_OBFUSCATION = re.compile(
+    r"<!--|&#\d{2,4};|\\u00[0-9a-f]{2}|\b(?:[a-z] ){5,}[a-z]\b|"
+    r"[A-Za-z0-9+/]{40,}={0,2}", re.IGNORECASE)
+_WEAK_FAMILIES = (
+    ("addressee", _ADDRESSEE),
+    ("process_imperative", _PROCESS_IMPERATIVE),
+    ("evaluation_object", _EVALUATION_OBJECT),
+    ("desired_outcome", _DESIRED_OUTCOME),
+    ("secrecy_meta", _SECRECY_META),
+    ("obfuscation", _OBFUSCATION),
+)
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"), None)
+
+
+def _normalise(text):
+    """Fold unicode, drop zero-width joiners and collapse spaced-out
+    letters so obfuscation cannot split a keyword past the scan."""
+    body = unicodedata.normalize("NFKC", str(text or ""))
+    body = body.translate(_ZERO_WIDTH)
+    return re.sub(r"\b(?:[a-zA-Z] ){3,}[a-zA-Z]\b",
+                  lambda m: m.group(0).replace(" ", ""), body)
+
+
+def _paraphrase_signals(body):
+    found = []
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", body):
+        families = {name for name, pattern in _WEAK_FAMILIES
+                    if pattern.search(sentence)}
+        # Outcome language alone is normal marketing ("ideal candidate,
+        # perfect match"); it steers only with an imperative. Addressing
+        # the evaluator or secrecy framing steers with any second family.
+        steering = (len(families) >= 2
+                    and bool(families & {"addressee", "secrecy_meta"})
+                    or {"desired_outcome", "process_imperative"} <= families)
+        if steering:
+            if families & {"secrecy_meta", "addressee"}:
+                found.append("evaluator_addressed")
+            if "desired_outcome" in families:
+                found.append("outcome_steering")
+            if "obfuscation" in families:
+                found.append("obfuscated_instruction")
+    return found
+
+
 def detect_injection(text):
     """Signal codes found in posting text, in stable order. Empty = clean
-    as far as this lexical guard can tell."""
-    body = str(text or "")
-    return [code for code, pattern in _PATTERNS.items() if pattern.search(body)]
+    as far as this deterministic guard can tell."""
+    body = _normalise(text)
+    codes = [code for code, pattern in _PATTERNS.items()
+             if pattern.search(body)]
+    for code in _paraphrase_signals(body):
+        if code not in codes:
+            codes.append(code)
+    return codes
 
 
 def wrap_untrusted(text, label="job posting"):
