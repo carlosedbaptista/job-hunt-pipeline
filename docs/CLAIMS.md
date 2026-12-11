@@ -22,12 +22,56 @@ same pull request.
 | Claim verifier blocks unsupported claims end to end | `agents/claim_verifier.py` marks claims supported with fact ids or to confirm and never rewrites; `src/document_gate.py` blocks rendering, upload, delivery and approval requests on any to-confirm claim, unfinished check, deterministic rule violation (dash, Bachelor/Master wording, German above the configured level, availability outside the configured wording, photo on the cover letter) or open human question; verified bundles are hash-bound to a pending approval and any edit invalidates both | `tests/test_document_gate.py`, claim-verifier and fact-RAG tests | The gate proves refusal and hash binding with fictional data; no submission channel is wired behind the approval yet, and a verified draft still needs the human approval decision. |
 | First eval caught 18 invented claims with no false alarms; keyword baseline had 7 of 20 false alarms | `evals/claims/cases.json`, `evals/claims/agent_run_2026-12-08.json`, `agents/claim_eval.py` | Test suite re-derives the keyword baseline | One live agent run on single labelled sentences with a fictional candidate. |
 | Longer fictional drafts: keyword baseline catches 4 of 4 buried inventions, falsely flags 1 of 4 clean drafts | `evals/claims/drafts.json`, `agents/claim_eval.py --drafts` | `tests/test_document_gate.py` draft-eval tests re-derive both numbers | Lexical baseline only; no live agent run on the drafts is claimed, and 8 fictional drafts are a regression set, not a quality guarantee. |
-| 600+ tests and CI (719 measured in phase 6) | Test suite under `tests/`; `.github/workflows/tests.yml` | `tests/test_readme_claims.py` checks the README count against collection | The exact README count must be re-measured whenever tests are added or removed. |
+| 700+ tests and CI (721 measured in phase 7) | Test suite under `tests/`; `.github/workflows/tests.yml` | `tests/test_readme_claims.py` checks the README count against collection | The exact README count must be re-measured whenever tests are added or removed. |
 
 | Actionable notification with approval pendencies | `src/notification.py` builds one urgency-ordered payload (decisions, blocked documents with questions, pending approvals with expiry, visible failures); digest e-mail subject/top section carry it; file (private storage, default), console, email and candidate-configured https webhook adapters; metadata-only dispatch trace | `tests/test_notification_evals.py` urgency, adapter-failure and trace tests | No hosted channel is integrated or defaulted; webhook URL and channel selection are private-copy configuration, and delivery to a real inbox/webhook is not claimed from public tests. |
 | Decision and prompt-injection evals are reproducible | `evals/decision/cases.json` (16 fictional cases, simulated model scores), `evals/injection/cases.json` (8 hostile, 4 clean), `agents/decision_eval.py`, `src/injection_guard.py` fencing plus REVIEW cap | Decision 16/16 exact with 0 dangerous APPLY; injection 8/8 flagged, 0/4 false alarms, 0 hostile reaching APPLY at score 100; re-derived in `tests/test_notification_evals.py` | Small labelled fictional sets; lexical guard can be evaded by novel phrasing; live model scoring quality is not measured by these evals. |
 | Weekday runs at 09:00, 14:00 and 19:00 Europe/Zurich | `src/schedule_logic.py`: pure slot logic, DST-correct, holidays included, idempotent slot keys, bounded grace for delayed triggers | `tests/test_sources_schedule.py` DST, weekend, holiday and idempotency tests | GitHub cron is UTC-only and this public release cannot write workflow files, so the private copy must wire the documented seasonal crons or tick-and-gate; the logic is proven, the private trigger is setup. |
 | Source, dedup and confidence are auditable per run | Normalized schema with text/route confidence and source provenance in `src/job_sources.py`; counts-only run state from `src/unified_ingestor.py` | `tests/test_sources_schedule.py` run-state test | Counts and provenance only; posting and profile content never enter the run-state record. |
+
+## Final audit, 2026-12-11
+
+Every row above was re-checked against the code, tests and evals at the
+phase 6 merge. Verdicts: agents, deterministic final say, calibration,
+German pre-scan, RAG refusal, fact base, blocking document gate, approval
+gate, private storage, Kimi resilience, notification payload and the eval
+numbers are supported as written, with the limits in the table. Source
+coverage, weekday schedule and notification delivery are supported as
+code plus private-copy setup, not as live public operation, and must be
+worded that way. The test count is re-measured in the same pull request
+that changes it.
+
+Recommended CV wording (safe for a recruiter to verify here):
+
+> Job-Matching Pipeline with LLM Agents, RAG and Guardrails (personal),
+> github.com/carlosedbaptista/job-hunt-pipeline. Python pipeline that
+> finds and scores engineering roles in Switzerland and the UAE and
+> prepares evidence for human review; nothing is sent automatically.
+> Three tool-calling LLM agents on a small custom runtime, no framework:
+> a decision agent investigates and scores each posting, an orchestrator
+> runs the rest, and a claim verifier checks generated claims against
+> verified facts. Deterministic rules in code have the final say. RAG
+> over past evaluations (BM25) that refuses to answer when the evidence
+> is weak. An audit found a 96/100 match that hid a fluent-German
+> requirement; fixed with a deterministic pre-scan. Candidate facts in
+> CV and cover-letter drafts come only from a verified fact base
+> retrieved per job, unsupported claims block the draft before human
+> review, and external actions require recorded human approval. 700+
+> tests and CI.
+
+Recommended cover-letter sentence:
+
+> My public job-matching pipeline applies the same discipline: LLM
+> agents investigate and score, deterministic rules have the final say,
+> a claim verifier blocks unsupported claims against verified facts,
+> and nothing is sent without recorded human approval.
+
+Do not say: that UAE sources or the weekday trigger are live in this
+public repo, that a submission channel exists behind the approval gate,
+that notification reaches a real inbox or webhook by default, that the
+eval numbers measure live model quality, or a test count above the
+measured suite. Older wording that only said unsupported claims are
+"flagged for human review" understates the current blocking gate.
 
 ## Public release versus private operation
 

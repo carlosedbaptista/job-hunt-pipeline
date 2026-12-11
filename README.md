@@ -2,11 +2,12 @@
 
 [![Tests](https://github.com/carlosedbaptista/job-hunt-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/carlosedbaptista/job-hunt-pipeline/actions/workflows/tests.yml)
 
-An unattended pipeline that finds engineering roles in Switzerland and the
-UAE, has
+A pipeline that finds engineering roles in Switzerland and the UAE, has
 tool-using LLM agents investigate and score them against a candidate profile
 with structured JSON output, and drafts a tailored CV and cover letter for the
-ones worth applying to. It runs on a schedule on GitHub Actions. No server.
+ones worth applying to. In a private copy it runs unattended on a weekday
+schedule on GitHub Actions; this public release ships the code, tests and
+fictional evals, and runs no data workflow. No server.
 
 **It drafts; it never applies.** No application, e-mail or form ever goes to
 an employer: every message the pipeline sends goes to the candidate's own
@@ -32,7 +33,8 @@ The claim-by-claim evidence map is [`docs/CLAIMS.md`](docs/CLAIMS.md).
 ## The audit
 
 The pipeline had been running for months and looked healthy: jobs in, scores
-out, a digest every morning. Then I measured what the model was actually
+out, a digest every morning (the schedule at the time; the current private
+setup is three weekday runs). Then I measured what the model was actually
 being shown.
 
 **917 of 917 job descriptions were exactly 500 characters long, every one cut
@@ -395,7 +397,7 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 719, LLM mocked, no network |
+| Tests | 721, LLM mocked, no network |
 
 ---
 
