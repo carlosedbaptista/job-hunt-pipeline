@@ -178,13 +178,24 @@ approve, reject or submit anything.
 The **claim verifier** ([`agents/claim_verifier.py`](agents/claim_verifier.py))
 reads every generated CV summary and cover letter before the candidate does.
 It splits the draft into claims, searches the fact base for each, and marks
-it supported (citing fact ids) or *to confirm*. It never rewrites anything:
-an unsupported claim reaches the candidate flagged, with the reason, and he
-decides. Code holds three rails the model cannot talk past: a "supported"
-verdict must cite a fact that the search actually returned, every number in
-it must appear in that fact, and any number in the draft that no claim
-covers is flagged anyway. A check that does not finish says so; it is never
-shown as clean.
+it supported (citing fact ids) or *to confirm*. It never rewrites anything.
+Since phase 5 it is a blocking gate, not advice
+([`src/document_gate.py`](src/document_gate.py)): a draft with an
+unsupported claim, an unfinished check, a deterministic rule violation
+(em/en dash in the candidate's texts, Bachelor/Master degree wording,
+German above the configured real level, availability outside the
+configured exact wording, a photo on the cover letter) or an open
+question for the human is not rendered, uploaded or delivered at all.
+The human gets the questions, never a silently rewritten draft, and
+stale files from an earlier verified run are removed so they cannot be
+delivered by accident. Code holds three rails the model cannot talk
+past: a "supported" verdict must cite a fact that the search actually
+returned, every number in it must appear in that fact, and any number in
+the draft that no claim covers is flagged anyway. A verified bundle is
+bound by hash to the approval gate: the pending approval names the
+bundle hash of the exact draft and rendered files, and any later edit
+invalidates verification and approval together. Gate trace is metadata
+only: counts, rule codes, supported fact ids and hashes.
 
 It is measured, not assumed. [`evals/claims/`](evals/claims/) holds a
 fictional candidate and 38 labelled sentences, 20 true (5 of them
@@ -198,12 +209,19 @@ numbers on every push. The agent, in one live run on Kimi (2026-12-08,
 [kept in the repo](evals/claims/agent_run_2026-12-08.json)), caught 18 of 18
 and falsely flagged 0 of 20, paraphrases included, in 165 calls and about
 111k tokens. That is one run on single sentences written by the same hand
-as the verifier: real drafts are longer and messier, so the number to watch
-is the one from the candidate's own reviews.
+as the verifier, so phase 5 added longer, messier fictional drafts
+([`evals/claims/drafts.json`](evals/claims/drafts.json)): 4 clean drafts
+and 4 with one buried invented claim each. The keyword baseline catches
+4 of 4 invented drafts and falsely flags 1 of 4 clean ones, re-derived
+by the test suite on every push; no live agent run on the drafts is
+claimed. The number to watch remains the one from the candidate's own
+reviews.
 
-All three are switches, not bets: `EVALUATION_MODE=rules` and
-`ORCHESTRATION_MODE=rules` restore the deterministic pipeline byte-for-byte,
-and `CLAIM_CHECK=0` turns the verifier off.
+Evaluation and orchestration are switches, not bets:
+`EVALUATION_MODE=rules` and `ORCHESTRATION_MODE=rules` restore the
+deterministic pipeline. The claim check is not a switch any more:
+`CLAIM_CHECK=0` blocks document generation at the gate instead of
+delivering unchecked documents.
 
 The candidate's own signals stay his. Jobs he dismisses (with a reason) and
 his reasons for applying live in a gitignored file, reach CI through a base64
@@ -327,7 +345,8 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
   |-- Digest + dashboard
   |-- Document generator     tailored CV and cover letter, PDF and .docx,
   |                          written from facts retrieved per job (BM25)
-  |-- Claim verifier         tool-using; flags claims not in the fact base
+  |-- Claim verifier         tool-using; blocking document gate with
+  |                          deterministic rules and open questions
   |-- Approval gate          recorded human approval, single-use,
   |                          bound to job + action + document hash
   |-- Private storage        approvals/audit/state/history outside git;
@@ -345,7 +364,7 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 682, LLM mocked, no network |
+| Tests | 710, LLM mocked, no network |
 
 ---
 
@@ -405,7 +424,12 @@ is environment-only: `KIMI_API_KEY`, optional `KIMI_MODEL` and
 `KIMI_MODEL_FALLBACK`, and the optional run budget
 `MODEL_RUN_MAX_CALLS` / `MODEL_RUN_MAX_COST_USD` (see `.env.example`).
 Operational state goes to `PRIVATE_STORAGE_DIR` (outside any checkout;
-approval lifetime is `APPROVAL_TTL_HOURS`, default 72).
+approval lifetime is `APPROVAL_TTL_HOURS`, default 72). Document rules
+read the real German level from the profile `language_levels` (or
+`DOCUMENT_GERMAN_LEVEL`) and the exact availability wording from the
+profile `availability_phrase` (or `DOCUMENT_AVAILABILITY_PHRASE`); a
+draft stating either without that configuration blocks with a question
+instead of guessing.
 
 **Run your own copy in a private repository.** Use *Use this template → Private*;
 never fork it, because forks of public repositories are public. The workflows

@@ -24,6 +24,8 @@ The check fails closed: if visibility cannot be read, the run stops too.
 |---|---|---|
 | Postings, scores, evaluation history | Private storage (`PRIVATE_STORAGE_DIR`, outside any checkout); legacy `data/`/`digests/` in a private copy are gitignored and migratable | Anyone with access to that private storage |
 | Approvals and audit trail | Private storage `approvals/` + `audit/`; metadata only (ids, action, transitions, approver, document hash) | Anyone with access to that private storage |
+| Document-gate trace | Private storage `trace/document_gate.jsonl`; metadata only (status, counts, rule codes, supported fact ids, draft/bundle hashes, approval id) | Anyone with access to that private storage |
+| Blocked drafts | Gitignored generated folder `document_gate.json` with questions and violations; the draft text is not stored or delivered and no document is rendered | Anyone with access to the private copy |
 | Applications tracker | Private storage; if kept in the private copy, `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
 | Your profile and facts | GitHub secrets (`CANDIDATE_PROFILE_B64`, `CANDIDATE_FACTS_B64`) | Restored in CI only |
 | Workflow logs | GitHub Actions | Anyone with repo access; public if the repo is public |
@@ -53,7 +55,11 @@ drafts, and you send them yourself.
 
 The Kimi attempt trace (`src/model_resilience.py`) records operational
 metadata only: model, outcome, error class, latency, token counts and cost.
-It never records prompts, completions, profile fields or keys.
+It never records prompts, completions, profile fields or keys. The
+document-gate trace is the same shape: status, counts, rule codes,
+supported fact ids and hashes, never claim or draft text. Blocked-draft
+questions, which do quote the unsupported claim, stay in the gitignored
+generated folder and the candidate's own digest e-mail.
 
 ## Applications and GDPR-style rules
 
