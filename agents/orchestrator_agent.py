@@ -139,8 +139,9 @@ def _evaluations_fresh(records):
     embedded evaluated_at stamps decide when any record carries one (a file
     left over from a failed run keeps yesterday's dates even if something
     touched it since); the file mtime is the fallback for records without
-    timestamps. The pipeline's clock is UTC -- the cron fires at 05:00/12:00
-    UTC and the evaluator stamps evaluated_at in UTC -- so 'today' here must
+    timestamps. The pipeline's clock is UTC -- run slots are Europe/Zurich
+    local times converted by src/schedule_logic.py, and the evaluator
+    stamps evaluated_at in UTC -- so 'today' here must
     be the UTC date, or a runner at UTC+2 refuses its own fresh file for the
     two hours after local midnight."""
     if not os.path.exists(EVALUATIONS_FILE):

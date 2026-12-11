@@ -35,7 +35,11 @@ and their terms of use apply. The MIT license of this code does **not** cover
 them. Do not publish `data/raw_jobs/`.
 
 Before ingesting from a job board, read its terms and keep within its API
-limits. This project uses the Adzuna API through your own key.
+limits. This project uses the Adzuna API through your own key, public
+employer ATS board JSON for boards you configure, and job-alert e-mails
+you created manually. It never automates browsing, saving, messaging or
+applying on LinkedIn or any other social network; alert senders are
+allowlisted in `src/job_sources.py` and only those e-mails are read.
 
 ## What gets sent to the language model
 

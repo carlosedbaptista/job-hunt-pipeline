@@ -2,7 +2,8 @@
 
 [![Tests](https://github.com/carlosedbaptista/job-hunt-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/carlosedbaptista/job-hunt-pipeline/actions/workflows/tests.yml)
 
-An unattended pipeline that finds engineering roles in the Zurich area, has
+An unattended pipeline that finds engineering roles in Switzerland and the
+UAE, has
 tool-using LLM agents investigate and score them against a candidate profile
 with structured JSON output, and drafts a tailored CV and cover letter for the
 ones worth applying to. It runs on a schedule on GitHub Actions. No server.
@@ -230,16 +231,51 @@ measurement itself is not recomputable from this public release.
 
 ---
 
+## Sources and schedule
+
+Every posting enters through one normalized schema
+([`src/job_sources.py`](src/job_sources.py)): company, title, location,
+inferred country (`CH`/`AE`, never guessed), description, URL, source,
+and two confidence marks. Text confidence separates no text, teaser and
+full text; route confidence separates the employer's official posting
+route from an aggregator redirect. Cross-source dedup keeps the richest
+text, prefers the official route, and records every contributing source,
+so a later audit can trace source, dedup, confidence and decision. The
+unified ingestor writes those as counts-only run state, never posting or
+profile content.
+
+| Source | Markets | Method | Status |
+|---|---|---|---|
+| Adzuna | CH | Official API (`country=ch`) | Integrated |
+| Employer ATS boards (Greenhouse/Lever/Ashby) | CH, AE | Official route, public board JSON | Configurable via `ATS_BOARDS` |
+| LinkedIn / Indeed / Glassdoor alerts | CH, AE | Manually created alert e-mails | Configurable |
+| jobs.ch / jobup.ch / SwissDevJobs / job-room.ch / XING alerts | CH | Manually created alert e-mails | Configurable |
+| Bayt / GulfTalent / NaukriGulf alerts | AE | Manually created alert e-mails | Configurable |
+| Official-route verification | CH, AE | Employer ATS validation | Integrated |
+
+Run slots are 09:00, 14:00 and 19:00 Europe/Zurich, Monday to Friday,
+including public holidays and travel. [`src/schedule_logic.py`](src/schedule_logic.py)
+is the pure, DST-tested source of truth with idempotent slot keys;
+`GITHUB_ACTIONS_SETUP.md` documents exactly how the private copy wires
+it, because GitHub cron is UTC-only and this public release cannot write
+workflow files.
+
+---
 ## Architecture
 
 ```
-GitHub Actions (cron, 05:00 and 12:00 UTC)
+GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
+                 slot logic in src/schedule_logic.py, DST-correct)
   |
-  |-- Adzuna ingestor        21 queries, one location, 30 km radius
-  |-- Gmail IMAP             job alert e-mails
+  |-- Adzuna ingestor        official API, country=ch, 21 queries,
+  |                          one default location, 30 km radius
+  |-- Gmail IMAP             manually created job-alert e-mails (CH + UAE)
+  |-- ATS ingestor           configured Greenhouse/Lever/Ashby boards
   |-- Local parser           regex + BeautifulSoup, no API
   |
-  |-- Unified ingestor       dedup (SQLite, 21-day window), relevance gate,
+  |-- Unified ingestor       one normalized schema, text/route confidence,
+  |                          cross-source dedup with provenance, run-state
+  |                          counts, dedup (SQLite, 21-day window), gate,
   |                          cost cap applied BEFORE marking jobs as seen
   |-- Posting resolver       full text from the employer's ATS
   |-- Decision agent         tool-using; APPLY/REVIEW/SKIP with rationale,
@@ -263,15 +299,15 @@ GitHub Actions (cron, 05:00 and 12:00 UTC)
 | Storage | SQLite, JSON artefacts |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 639, LLM mocked, no network |
+| Tests | 664, LLM mocked, no network |
 
 ---
 
 ## Cost control
 
-The job API's free tier is 100 calls a day. The search spends 42 of them
-(21 queries, one location, two runs) and description enrichment at most 24
-more. The arithmetic is asserted by a test, not left in a comment, because it
+The job API's free tier is 100 calls a day. At three weekday runs the
+search spends 63 of them (21 queries, one location, three runs) and
+description enrichment at most 36 more. The arithmetic is asserted by a test, not left in a comment, because it
 is exactly the kind of thing one innocent extra query breaks.
 
 The LLM cap is applied *before* jobs are marked as seen. An earlier version
@@ -361,8 +397,15 @@ Read these before you adopt it.
 
 - **It drafts, it never sends.** Nothing goes to an employer or a form. That is
   a design rule, not a missing feature.
-- **One job board.** Ingestion uses the Adzuna API, which covers a fixed list of
-  countries. Where Adzuna has no coverage, there is no ingestion.
+- **Source coverage is explicit, not magic.** Adzuna covers Switzerland
+  through its official API and publishes no UAE endpoint. UAE coverage
+  comes from manually created alert e-mails (LinkedIn, Indeed, Glassdoor,
+  Bayt, GulfTalent, NaukriGulf) and employer ATS boards the private copy
+  configures in `ATS_BOARDS`. `src/job_sources.py` registers every source
+  with its method and honest status (integrated, configurable or planned);
+  an unconfigured source ingests nothing and is never claimed as live.
+  No source automates browsing, saving, messaging or applying on a social
+  network.
 - **Tuned for one search.** The defaults come from a software and AI search in
   German-speaking Switzerland: German-level rules, Swiss permit handling,
   commuting distance in km. They are reference values to adapt, not neutral

@@ -55,7 +55,7 @@ base64 -w0 tracker/outcome_notes.json | gh secret set OUTCOME_NOTES_B64
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `job-hunt-scheduler.yml` | 05:00 and 12:00 UTC, or manual | The daily pipeline |
+| `job-hunt-scheduler.yml` | Weekday slots 09:00/14:00/19:00 Europe/Zurich (private-copy wiring below), or manual | The daily pipeline |
 | `tests.yml` | every push and PR | pytest and compileall. No secrets |
 | `add-job.yml` | manual | Evaluate one posting you paste in, and generate CV/CL if it scores APPLY |
 | `track-application.yml` | manual | Record that you applied, or a recruiter reply |
@@ -63,6 +63,50 @@ base64 -w0 tracker/outcome_notes.json | gh secret set OUTCOME_NOTES_B64
 All three that write to the repository share the `job-hunt-repo-write`
 concurrency group: `tracker/jobs.db` is a binary SQLite file and two
 concurrent writers cannot be merged.
+
+## Sources and schedule in the private copy
+
+Source registry and honest status live in `src/job_sources.py` and
+`docs/CLAIMS.md`. Integrated today: Adzuna for Switzerland
+(`ADZUNA_COUNTRY=ch`; Adzuna publishes no UAE endpoint) and
+official-route verification. Configurable, meaning code exists and your
+private copy opts in: employer ATS boards and manually created alert
+e-mails for Switzerland and the UAE. Nothing automates LinkedIn browsing,
+saving, messaging or applying; alerts are created by you, by hand, and
+only the resulting e-mails are read.
+
+To enable ATS boards, set the repository variable (not a secret):
+
+```text
+ATS_BOARDS=greenhouse:<slug>,lever:<slug>,ashby:<slug>
+```
+
+and add one step before the unified ingestor in your private scheduler
+workflow, passing `ATS_BOARDS` through `env:`:
+
+```yaml
+      - name: Fetch configured ATS boards
+        env:
+          ATS_BOARDS: ${{ vars.ATS_BOARDS }}
+        run: python agents/ats_ingestor.py
+```
+
+Run slots are 09:00, 14:00 and 19:00 Europe/Zurich, Monday to Friday,
+including public holidays and travel. `src/schedule_logic.py` is the
+pure, DST-tested source of truth. GitHub cron is UTC-only, and the
+automation maintaining this public release cannot write workflow files,
+so wire one of these in the private copy:
+
+1. **Preferred, tick and gate.** Trigger hourly (or every 30 minutes) on
+   weekdays, persist completed slot keys in private storage, and run the
+   pipeline only when `schedule_logic.should_run(now, completed_keys)`
+   returns a slot; record its key on success. Delayed or duplicated
+   triggers then run nothing twice, and DST needs no seasonal edits.
+2. **Seasonal UTC crons.** Winter (CET): `0 8 * * 1-5`, `0 13 * * 1-5`,
+   `0 18 * * 1-5`. Summer (CEST): `0 7 * * 1-5`, `0 12 * * 1-5`,
+   `0 17 * * 1-5`. Swap them at each DST change, or keep both sets and
+   gate on `should_run` so the off-season triggers no-op.
+
 
 ## Running it by hand
 
@@ -103,7 +147,7 @@ discovery.
 GitHub Actions is free for public repositories. The pipeline spends about
 four minutes per run.
 
-Adzuna: 21 search calls per run, 42 a day, against a free tier of 100. The
+Adzuna: 21 search calls per run, 63 per weekday at three runs, against a free tier of 100 (plus at most 36 enrichment lookups). The
 posting resolver costs no Adzuna quota at all -- it reads the employers' own
 ATS boards, which are different hosts.
 
