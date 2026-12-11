@@ -46,3 +46,20 @@ def test_every_file_path_the_readme_names_exists():
     named = re.findall(r"`([\w./-]+/[\w.-]+\.(?:py|md|yml|yaml|json|txt))`", _readme())
     missing = [p for p in named if "*" not in p and not os.path.exists(os.path.join(ROOT, p))]
     assert missing == []
+
+
+def test_claims_matrix_has_final_audit_and_recommended_wording():
+    with open(os.path.join(ROOT, "docs", "CLAIMS.md"), encoding="utf-8") as f:
+        claims = f.read()
+    assert "## Final audit" in claims
+    assert "Recommended CV wording" in claims
+    assert "Recommended cover-letter sentence" in claims
+    assert "Do not say:" in claims
+
+
+def test_public_docs_do_not_claim_unwired_operation_as_live():
+    for rel in ("README.md", os.path.join("docs", "CLAIMS.md")):
+        with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+            text = f.read()
+        assert "DeepSeek" not in text
+        assert "runs no data workflow" in text or "private-copy setup" in text
