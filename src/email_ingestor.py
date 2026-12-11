@@ -18,16 +18,16 @@ GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "")
 
 PROCESSED_EMAILS_FILE = "digests/processed_email_ids.json"
 
-JOB_ALERT_SENDERS = [
-    "jobs.ch",
-    "jobup.ch",
-    "linkedin.com",
-    "indeed.com",
-    "job-room.ch",
-    "glassdoor.com",
-    "xing.com",
-    "swissdevjobs.ch",
-]
+# One registry (src/job_sources.py) owns the alert sources for both
+# Switzerland and the UAE; this allowlist is derived from it so ingestion
+# and documentation cannot drift. Alerts are created manually by the
+# candidate; this code only reads the resulting e-mails from Gmail.
+try:
+    from job_sources import alert_sender_domains
+except ImportError:  # pragma: no cover
+    from src.job_sources import alert_sender_domains
+
+JOB_ALERT_SENDERS = list(alert_sender_domains())
 
 
 def decode_header_value(value: str) -> str:

@@ -122,7 +122,7 @@ show the shape of the integration and are kept for reference.
 
 ## What happens now
 
-**On every pipeline run (05:00 and 12:00 UTC):**
+**On every pipeline run (weekday slots 09:00, 14:00 and 19:00 Europe/Zurich; see `GITHUB_ACTIONS_SETUP.md` for the private-copy wiring):**
 
 1. ✅ Pipeline runs (ingest → parse → eval → digest)
 2. ✅ Generates the digest (`digests/digest_latest.json`)

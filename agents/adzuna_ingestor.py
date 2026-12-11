@@ -3,7 +3,9 @@
 adzuna_ingestor.py
 
 Active job search via the Adzuna API (official, free up to 100 calls/day).
-Covers Switzerland (country=ch) and all of Europe.
+Country is configurable (ADZUNA_COUNTRY, default ch); Adzuna publishes no
+UAE endpoint, so UAE coverage comes from alert e-mails and configured ATS
+boards (see src/job_sources.py), never from pretending Adzuna covers it.
 Output: data/raw_jobs/adzuna_{date}.json
 
 Docs: https://developer.adzuna.com/
@@ -18,14 +20,30 @@ from urllib.parse import urlsplit
 
 ADZUNA_APP_ID = os.environ.get("ADZUNA_APP_ID", "")
 ADZUNA_APP_KEY = os.environ.get("ADZUNA_APP_KEY", "")
-ADZUNA_BASE = "https://api.adzuna.com/v1/api/jobs/ch/search/1"
+# Adzuna country endpoints published by the API. "ae" is deliberately
+# absent: there is no UAE endpoint to call.
+ADZUNA_SUPPORTED_COUNTRIES = frozenset({
+    "at", "au", "be", "br", "ca", "ch", "de", "es", "fr", "gb", "in",
+    "it", "mx", "nl", "nz", "pl", "sg", "us", "za",
+})
+ADZUNA_COUNTRY = os.environ.get("ADZUNA_COUNTRY", "ch").strip().lower() or "ch"
+
+
+def adzuna_base(country: str = None) -> str:
+    code = (country or ADZUNA_COUNTRY).strip().lower()
+    if code not in ADZUNA_SUPPORTED_COUNTRIES:
+        raise ValueError(
+            f"Adzuna has no '{code}' endpoint; supported: "
+            f"{', '.join(sorted(ADZUNA_SUPPORTED_COUNTRIES))}")
+    return f"https://api.adzuna.com/v1/api/jobs/{code}/search/1"
 ADZUNA_MAX_HITS = int(os.environ.get("ADZUNA_MAX_HITS", "35"))
 # Radius in km around each `where`. 30 reaches Zug and Winterthur from Zurich.
 ADZUNA_DISTANCE_KM = int(os.environ.get("ADZUNA_DISTANCE_KM", "30"))
 
 # Search targeting. Adzuna's free tier allows 100 calls/day, and this list is
-# multiplied by len(LOCATIONS) and by the number of scheduled runs (2):
-# 21 queries x 1 location -> 42 calls/day, leaving room for the up to 24 that
+# multiplied by len(LOCATIONS) and by the number of scheduled runs (3):
+# 21 queries x 1 location x 3 runs -> 63 calls/day, leaving room for the
+# up to 36 that
 # agents/description_enricher.py may spend. Redo that arithmetic before
 # adding a query or a location.
 #
@@ -103,7 +121,7 @@ LOCATIONS = [w.strip() for w in os.environ.get("ADZUNA_LOCATIONS", "").split(";"
 
 
 def fetch_adzuna(what: str, where: str = "Zurich", max_days_old: int = 7,
-                 distance_km: int = None) -> List[Dict[str, Any]]:
+                 distance_km: int = None, country: str = None) -> List[Dict[str, Any]]:
     if not ADZUNA_APP_ID or not ADZUNA_APP_KEY:
         print("  ⚠️  ADZUNA_APP_ID or ADZUNA_APP_KEY not set. Skipping Adzuna.")
         return []
@@ -125,7 +143,7 @@ def fetch_adzuna(what: str, where: str = "Zurich", max_days_old: int = 7,
 
     try:
         with httpx.Client(timeout=30.0) as client:
-            response = client.get(ADZUNA_BASE, params=params)
+            response = client.get(adzuna_base(country), params=params)
             response.raise_for_status()
             data = response.json()
 
@@ -159,7 +177,7 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
     if url:
         url = urlsplit(url)._replace(query="").geturl()
 
-    return {
+    job = {
         "portal": "adzuna",
         "title": raw.get("title", "Unknown"),
         "company": company.get("display_name", "Unknown") if isinstance(company, dict) else str(company),
@@ -172,12 +190,15 @@ def normalize_job(raw: Dict[str, Any]) -> Dict[str, Any]:
         "salary_currency": raw.get("salary_currency", "CHF"),
         "contract_type": raw.get("contract_type", ""),
         "category": raw.get("category", {}).get("tag", ""),
+        "country_code": ADZUNA_COUNTRY.upper(),
     }
+    return normalize_job_schema(job, source_id="adzuna_ch")
 
 
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from utils import deduplicate_jobs, ensure_dir
+from job_sources import normalize_job as normalize_job_schema
 
 
 def save(jobs: List[Dict[str, Any]]) -> str:
@@ -190,7 +211,7 @@ def save(jobs: List[Dict[str, Any]]) -> str:
 
 def main():
     print("=" * 70)
-    print("🔍 ADZUNA — Active job search (Switzerland)")
+    print(f"🔍 ADZUNA — Active job search (country={ADZUNA_COUNTRY})")
     print("=" * 70)
 
     all_raw = []

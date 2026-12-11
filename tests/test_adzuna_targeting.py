@@ -23,7 +23,7 @@ import adzuna_ingestor as adz
 
 class TestQuota:
     #  queries x locations x runs/day, plus description_enricher's lookups.
-    RUNS_PER_DAY = 2
+    RUNS_PER_DAY = 3  # 09:00/14:00/19:00 Europe/Zurich weekdays
     ENRICHER_LOOKUPS_PER_RUN = 12
     FREE_TIER_PER_DAY = 100
 
