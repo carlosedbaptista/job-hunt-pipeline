@@ -22,7 +22,8 @@ The check fails closed: if visibility cannot be read, the run stops too.
 
 | What | Where | Visible to |
 |---|---|---|
-| Postings, scores, evaluation history | `data/`, `digests/` in your private copy or private storage; gitignored by default | Anyone with access to that private copy/storage |
+| Postings, scores, evaluation history | Private storage (`PRIVATE_STORAGE_DIR`, outside any checkout); legacy `data/`/`digests/` in a private copy are gitignored and migratable | Anyone with access to that private storage |
+| Approvals and audit trail | Private storage `approvals/` + `audit/`; metadata only (ids, action, transitions, approver, document hash) | Anyone with access to that private storage |
 | Applications tracker | Private storage; if kept in the private copy, `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
 | Your profile and facts | GitHub secrets (`CANDIDATE_PROFILE_B64`, `CANDIDATE_FACTS_B64`) | Restored in CI only |
 | Workflow logs | GitHub Actions | Anyone with repo access; public if the repo is public |
@@ -60,6 +61,23 @@ A job search tracker contains personal data about you and, through recruiter
 names and e-mails, about other people. If you are covered by GDPR or similar
 law, keep the repo private, keep recruiter data to what you need and delete it
 when the search is over.
+
+## Private storage and migration
+
+`src/private_storage.py` is the door for operational state: approvals,
+audit trail, run state and history. Set `PRIVATE_STORAGE_DIR` to a private
+volume, encrypted folder or synced private directory. The default is a
+per-user data directory. A root inside any git worktree is refused, even a
+private repository: committed operational data lives in git history
+forever, and deleting the file later does not delete the history.
+
+Legacy operational directories (`data/`, `digests/`, `tracker/`,
+`generated_docs/`) migrate with
+`migrate_legacy_operational_data(source, storage)`: dry-run by default,
+returning a metadata manifest (relative path, size, SHA-256) and copying
+nothing. A real run copies into `history/legacy/` in private storage and
+never deletes the source. Removing the old copies, and rewriting any git
+history that already contains them, stays a deliberate human step.
 
 ## Public release boundary
 

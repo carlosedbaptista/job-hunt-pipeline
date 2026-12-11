@@ -40,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from agent_runtime import Tool, run_agent
 from kimi_client import KimiClient
 from deduplicator import make_hash
+from approval_gate import ApprovalGate
 from utils import (THRESHOLD_APPLY, THRESHOLD_REVIEW, effective_decision,
                    load_json, now_iso, now_str, save_json)
 
@@ -176,6 +177,21 @@ def _stale_application_count():
         return 0
 
 
+def list_pending_approvals():
+    """Metadata-only view of approvals waiting on the human. Read-only:
+    no orchestrator tool can approve, reject or execute an external
+    action; that decision is recorded by the human through the approval
+    gate CLI in the private copy."""
+    try:
+        pending = ApprovalGate().list_by_state("pending")
+    except Exception as e:
+        return {"pending": [], "error": f"{type(e).__name__}: {e}"}
+    return {"pending": [
+        {"approval_id": r["approval_id"], "job_id": r["job_id"],
+         "action": r["action"], "requested_at": r["requested_at"]}
+        for r in pending]}
+
+
 def get_run_state():
     """What today's run produced. Pure read -- no LLM in here."""
     records = _read_evaluations()
@@ -199,6 +215,7 @@ def get_run_state():
         except OSError:
             errors_tail = []
     return {"mode": "agent",
+            "pending_approvals": len(list_pending_approvals()["pending"]),
             "fresh": _evaluations_fresh(records),
             "evaluations": len(records),
             "decisions": counts,
@@ -398,7 +415,10 @@ ORCHESTRATOR_SYSTEM_PROMPT = (
     "the decision agent. Reach for it when the day was quiet or budget "
     "remains, and ask for a small number -- it is capped in code.\n"
     "Rules: never generate documents for stale evaluations. Respect the "
-    "budgets -- every stage spends LLM calls. Report only what the tools "
+    "budgets -- every stage spends LLM calls. External actions (applying, "
+    "e-mailing an employer) are never yours to take: they require a "
+    "recorded human approval in the approval gate, and no tool here can "
+    "approve or submit anything. Report only what the tools "
     "return: never invent counts, companies or outcomes. When the run is "
     "complete you MUST finalize by calling finish_run with a short summary "
     "of what was done and the rationale behind it. A run that ends without "
@@ -452,6 +472,10 @@ def _build_tools(holder):
               "properties": {"max_jobs": {"type": "integer", "minimum": 1}},
               "required": ["max_jobs"]},
              reevaluate_borderline),
+        Tool("list_pending_approvals",
+             "Approvals waiting on the human, metadata only. Read-only: "
+             "you cannot approve, reject or execute an external action.",
+             no_args, list_pending_approvals),
         Tool("finish_run",
              "TERMINAL: closes the run. You MUST call this exactly once when "
              "everything the run needed is done -- a run without it falls "
