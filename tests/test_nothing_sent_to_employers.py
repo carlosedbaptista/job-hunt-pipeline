@@ -171,11 +171,14 @@ SMTP_ALLOWED = {
     "agents/high_score_alert.py",
 }
 # HTTP write calls (.post/.put/.patch, or urllib Request with a body):
-# the LLM API, and Google's OAuth token endpoint for the candidate's own Drive.
+# the LLM API, Google's OAuth token endpoint for the candidate's own Drive,
+# and the candidate-configured notification webhook (https only, URL from
+# NOTIFY_WEBHOOK_URL, payload addressed to the candidate, never an employer).
 HTTP_WRITE_ALLOWED = {
     "src/kimi_client.py",
     "src/gdrive_uploader.py",
     "config/setup_oauth2.py",
+    "agents/email_notifier.py",
 }
 # Anything that can fill in or submit a web form has no place here at all.
 FORBIDDEN_IMPORTS = {"selenium", "playwright", "mechanize", "mechanicalsoup",
@@ -235,7 +238,7 @@ class TestOutboundChannelsAreAllowlisted:
                      for rel, path in _python_files()}
         assert {k: v for k, v in offenders.items() if v} == {}
 
-    def test_http_writes_only_to_the_llm_and_the_candidates_drive(self):
+    def test_http_writes_only_to_llm_drive_and_candidate_webhook(self):
         offenders = {rel: list(_http_write_calls(_parse(path)))
                      for rel, path in _python_files() if rel not in HTTP_WRITE_ALLOWED}
         assert {k: v for k, v in offenders.items() if v} == {}

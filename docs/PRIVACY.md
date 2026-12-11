@@ -59,7 +59,12 @@ It never records prompts, completions, profile fields or keys. The
 document-gate trace is the same shape: status, counts, rule codes,
 supported fact ids and hashes, never claim or draft text. Blocked-draft
 questions, which do quote the unsupported claim, stay in the gitignored
-generated folder and the candidate's own digest e-mail.
+generated folder and the candidate's own digest e-mail. The notification
+payload (job titles, blocked questions, pending approval ids) goes only
+to the candidate's own configured channels and private storage; its
+dispatch trace records urgency, counts and channel outcomes only. A
+webhook, if configured, receives that payload at the candidate's own
+https endpoint, so treat that endpoint as private infrastructure.
 
 ## Applications and GDPR-style rules
 

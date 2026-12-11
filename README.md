@@ -321,6 +321,37 @@ metadata-manifest copy that never deletes the source; see
 [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
 ---
+
+## Notification and evals
+
+Each run builds one short, actionable notification
+([`src/notification.py`](src/notification.py)) instead of only a digest
+wall: jobs worth a decision first, documents blocked at the claim gate
+with their open questions, approvals pending with time to expiry, and
+visible failures. Urgency is deterministic: `urgent` when an approval
+expires within 24 hours or something failed, `attention` when a decision
+is waiting, `quiet` as proof of life. The digest e-mail subject and top
+section carry this payload; adapters also write it to private storage
+(the safe default), console, or a candidate-configured https webhook
+(`NOTIFY_CHANNELS`, `NOTIFY_WEBHOOK_URL`). No hosted channel is invented
+or defaulted, unknown channels and adapter failures are reported, and
+the dispatch trace is metadata only. Nothing is sent to employers and no
+adapter can approve or submit.
+
+Two fictional, reproducible evals guard the decision layer
+(`python agents/decision_eval.py`, no model or network): 16 labelled
+decision cases where a simulated model score, including inflated ones,
+must still land on the labelled APPLY/REVIEW/SKIP after calibration caps,
+the hard-language lock, blocker filtering and the low-confidence cap
+(16/16 exact, 0 dangerous APPLY), and 12 prompt-injection cases where
+hostile posting text tries to move the score, decision, rules, tools,
+approval or profile disclosure (8/8 hostile flagged, 0/4 clean false
+alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
+text is fenced as untrusted data in prompts and tool results, and a
+flagged posting is capped at REVIEW for the human. Limits: small
+labelled sets, lexical guard, no live model scoring measured here.
+
+---
 ## Architecture
 
 ```
@@ -364,7 +395,7 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 710, LLM mocked, no network |
+| Tests | 719, LLM mocked, no network |
 
 ---
 
@@ -494,7 +525,11 @@ Read these before you adopt it.
 - **Cost and quotas.** Each run spends LLM tokens and Adzuna quota. See
   *Cost control* above and set the per-run caps.
 - **GitHub Actions only.** There is no hosted version and no UI beyond the
-  generated dashboard.
+  generated dashboard. Notification channels beyond e-mail and private
+  storage are adapters the private copy configures; none is live by default.
+- **Injection guard is lexical.** Novel hostile phrasing can evade it. The
+  eligibility caps, document gate and approval gate do not depend on it,
+  and a flagged posting still reaches the human capped at REVIEW.
 
 ## License
 
