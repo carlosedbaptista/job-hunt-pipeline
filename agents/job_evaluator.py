@@ -14,6 +14,7 @@ from datetime import date, datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import kimi_client
+from injection_guard import detect_injection, wrap_untrusted
 from kimi_client import call_kimi_json
 from utils import (MIN_DESCRIPTION_CHARS, THRESHOLD_APPLY, THRESHOLD_REVIEW,
                    candidate_language_level, effective_decision,
@@ -660,7 +661,7 @@ def evaluate_job(job):
     # cutoff and once invented a "start date 16+ months away" blocker for a
     # start 2 months out.
     prompt = (f"Today's date: {date.today().isoformat()}\n"
-              f"Job: {title} at {company}\nLocation: {location}\nDesc: {desc}\nURL: {url}")
+              f"Job: {title} at {company}\nLocation: {location}\nDesc: {wrap_untrusted(desc)}\nURL: {url}")
     if is_truncated_description(desc_full):
         # Without this the model reads a truncated posting as a complete one.
         # What survives the cut is the pitch ("join our AI innovation lab,
@@ -718,8 +719,10 @@ def evaluate_job(job):
         # So the score itself is capped just below the APPLY threshold. The
         # invariant is then true by construction: a score in the APPLY band
         # means the posting was actually read.
+        injection_signals = detect_injection(desc_full)
         if (score is not None and score >= THRESHOLD_APPLY
-                and (insufficient_info or ev.get("language_requirement") == "intermediate")):
+                and (insufficient_info or injection_signals
+                     or ev.get("language_requirement") == "intermediate")):
             print(f"  capped {score} -> {THRESHOLD_APPLY - 1}: partial evidence "
                   f"cannot support an APPLY-band score")
             score = THRESHOLD_APPLY - 1
@@ -781,6 +784,11 @@ def evaluate_job(job):
         # drop them for APPLY-tier jobs -- exactly where they matter most).
         soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
         red_flags = [f"Blocker: {b}" for b in real_blockers] + soft_concerns
+        if injection_signals:
+            red_flags.append(
+                "Prompt injection suspected in posting text ("
+                + ", ".join(injection_signals)
+                + "): capped at REVIEW, human decides")
         if insufficient_info:
             if is_truncated_description(desc_full):
                 red_flags.append(
@@ -829,6 +837,8 @@ def evaluate_job(job):
             "hard_blockers": real_blockers,
             "insufficient_info": insufficient_info,
             "language_gap_intermediate": language_gap_intermediate,
+            "prompt_injection_suspected": bool(injection_signals),
+            "injection_signals": injection_signals,
             "calibration_caps": calibration_caps,
             "key_match_points": key_match_points,
             "red_flags": red_flags,

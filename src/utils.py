@@ -176,7 +176,11 @@ def effective_decision(ev) -> str:
     # bare title, and never on an intermediate language gap (working
     # proficiency / B2 required is above the candidate's B1 but below
     # fluent -- his call, case by case; 2026-08-17 product decision).
-    if decision == "APPLY" and (ev.get("insufficient_info") or ev.get("language_gap_intermediate")):
+    if decision == "APPLY" and (ev.get("insufficient_info")
+                                or ev.get("language_gap_intermediate")
+                                or ev.get("prompt_injection_suspected")):
+        # A hostile posting trying to instruct the scorer never earns
+        # automatic APPLY/document generation; the human decides.
         return "REVIEW"
     return decision
 

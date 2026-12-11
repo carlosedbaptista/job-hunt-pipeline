@@ -32,6 +32,7 @@ from datetime import date, datetime, timezone
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import pricing
 from agent_runtime import Tool, run_agent
+from injection_guard import detect_injection, wrap_untrusted
 from kimi_client import KimiClient
 from utils import (MIN_DESCRIPTION_CHARS, THRESHOLD_APPLY, THRESHOLD_REVIEW,
                    effective_decision, is_spurious_blocker,
@@ -167,7 +168,7 @@ def _build_tools(job, holder):
     def get_posting_text():
         return {
             # Same head+tail window the deterministic scorer reads.
-            "text": je._excerpt(desc_full),
+            "text": wrap_untrusted(je._excerpt(desc_full)),
             "chars": len(desc_full),
             "truncated": is_truncated_description(desc_full),
         }
@@ -415,6 +416,9 @@ def evaluate_job(job):
         je.log_error(f"{title} @ {company}: {msg}")
         return _agent_error_record(job, f"Evaluation error: {msg}", trace=trace)
 
+    injection_signals = detect_injection(desc_full)
+    if injection_signals and score >= THRESHOLD_APPLY:
+        score = THRESHOLD_APPLY - 1
     score, calibration_caps = je.apply_calibration_caps(score, desc_full)
     agent_decision = str(payload.get("decision") or "").strip().upper()
     agent_rationale = str(payload.get("rationale") or "")
@@ -458,6 +462,10 @@ def evaluate_job(job):
         real_blockers = [lang_evidence or "Hard language requirement flagged by the agent"]
 
     soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
+    if injection_signals:
+        soft_concerns.append(
+            "Prompt injection suspected in posting text ("
+            + ", ".join(injection_signals) + "): capped at REVIEW")
     red_flags = [f"Blocker: {b}" for b in real_blockers] + soft_concerns
     if insufficient_info:
         if is_truncated_description(desc_full):
@@ -481,6 +489,8 @@ def evaluate_job(job):
         "hard_blockers": real_blockers,
         "insufficient_info": insufficient_info,
         "language_gap_intermediate": language_gap_intermediate,
+        "prompt_injection_suspected": bool(injection_signals),
+        "injection_signals": injection_signals,
         "calibration_caps": calibration_caps,
         "key_match_points": key_match_points,
         "red_flags": red_flags,

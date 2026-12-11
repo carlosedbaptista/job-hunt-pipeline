@@ -12,6 +12,8 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+from notification import (adapters_from_env, build_notification, dispatch,
+                          format_html as notification_html)
 from utils import THRESHOLD_APPLY, THRESHOLD_REVIEW, effective_decision
 
 
@@ -186,6 +188,76 @@ def load_generated_docs():
     return fresh
 
 
+def load_pending_approvals():
+    """Pending human approvals from private storage, for the action
+    summary. Missing storage is an empty list, never a crash: the digest
+    must still go out, and the approval gate itself stays fail-closed."""
+    try:
+        from approval_gate import ApprovalGate
+        return ApprovalGate().list_by_state("pending")
+    except Exception as exc:
+        print(f"! Pending approvals unreadable ({type(exc).__name__})")
+        return []
+
+
+def _docs_with_questions(docs):
+    """Attach blocked-draft questions (candidate's own inbox only) so the
+    notification payload can list what the human must decide."""
+    enriched = []
+    for doc in docs:
+        entry = dict(doc)
+        if doc.get("claims_status") == "blocked" and doc.get("folder"):
+            try:
+                with open(os.path.join(doc["folder"], "document_gate.json"),
+                          encoding="utf-8") as f:
+                    entry["questions"] = (json.load(f) or {}).get("questions") or []
+            except (OSError, ValueError, TypeError):
+                entry["questions"] = []
+        enriched.append(entry)
+    return enriched
+
+
+def build_run_notification(digest, docs=None):
+    docs = load_generated_docs() if docs is None else docs
+    return build_notification(digest=digest,
+                              documents=_docs_with_questions(docs),
+                              approvals=load_pending_approvals())
+
+
+def _webhook_transport(url, payload):
+    import urllib.request
+    request = urllib.request.Request(
+        url, data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(request, timeout=10) as response:
+        return response.status
+
+
+def dispatch_side_channels(payload):
+    """File/console/webhook adapters from NOTIFY_CHANNELS. Email is sent by
+    notify_digest itself with attachments, so it is excluded here. Failures
+    are printed and returned, never swallowed."""
+    channels = [c.strip().lower() for c in
+                (os.environ.get("NOTIFY_CHANNELS") or "file").split(",")
+                if c.strip() and c.strip().lower() != "email"]
+    if not channels:
+        return {"ok": True, "results": []}
+    env = {**os.environ, "NOTIFY_CHANNELS": ",".join(channels)}
+    try:
+        from private_storage import PrivateStorage
+        storage = PrivateStorage()
+    except Exception:
+        storage = None
+    adapters, errors = adapters_from_env(
+        env=env, storage=storage, webhook_transport=_webhook_transport)
+    result = dispatch(payload, adapters, storage=storage, pre_errors=errors)
+    for entry in result["results"]:
+        if not entry["ok"]:
+            print(f"! Notification channel {entry['channel']} failed: "
+                  f"{entry.get('error')}")
+    return result
+
+
 # Optional: where the dashboard is published (GitHub Pages on a public repo).
 # Empty means no dashboard link: a private repo has no public page to point at.
 DASHBOARD_URL = os.environ.get("DASHBOARD_URL", "").strip()
@@ -252,6 +324,7 @@ def send_quiet_day_heartbeat(digest):
         return False
 
     stats = load_ingestion_stats()
+    dispatch_side_channels(build_run_notification(digest, docs=[]))
     subject = f"Job Hunt -- quiet day (system OK), {datetime.now().strftime('%B %d')}"
     print("Quiet day: sending heartbeat email...")
     success = send_email(recipient_email, subject, format_heartbeat_html(digest, stats),
@@ -260,7 +333,7 @@ def send_quiet_day_heartbeat(digest):
     return success
 
 
-def format_digest_as_html(digest):
+def format_digest_as_html(digest, payload=None):
     top_jobs = digest.get("top_jobs", [])
     total = digest.get("total_evaluated", 0)
 
@@ -355,6 +428,9 @@ def format_digest_as_html(digest):
             </div>
 
             <div class="content">
+                <div style="margin-bottom:20px;padding:15px;background:#fff8e6;border-radius:8px;border-left:4px solid #f0a020;">
+                    {notification_html(payload or build_run_notification(digest))}
+                </div>
                 <div class="stats">
                     <div style="font-size: 14px; color: #666; margin-bottom: 5px;">Jobs evaluated today</div>
                     <div class="stats-number">{total}</div>
@@ -558,7 +634,9 @@ def notify_digest():
         return False
 
     print("Formatting digest as HTML...")
-    html_content = format_digest_as_html(digest)
+    payload = build_run_notification(digest)
+    dispatch_side_channels(payload)
+    html_content = format_digest_as_html(digest, payload=payload)
 
     # Carry this run's CV/CL on the digest itself. The repo is public, so the
     # PDFs can go neither into git nor into an Actions artifact, and Drive is
@@ -577,7 +655,7 @@ def notify_digest():
               f"{MAX_ATTACHMENTS} (the rest stay in generated_docs/ on the runner)")
         attachments = attachments[:MAX_ATTACHMENTS]
 
-    subject = f"Job Hunt Digest - {datetime.now().strftime('%B %d')}"
+    subject = payload["subject"]
     print(f"Sending email to {recipient_email}...")
     if attachments:
         print(f"   with {len(attachments)} document(s) attached")

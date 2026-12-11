@@ -26,6 +26,7 @@ one, which was wrong and has been removed.
 | `OUTCOME_NOTES_B64` | optional | base64 of the local gitignored `tracker/outcome_notes.json` -- the private dismissal/motivation signals. Without it the run simply scores without them |
 | `GDRIVE_REFRESH_TOKEN_B64` | optional | Drive upload. See `config/GDRIVE_SETUP.md` |
 | `GDRIVE_PARENT_FOLDER_ID` | optional | Drive root folder id |
+| `NOTIFY_CHANNELS`, `NOTIFY_WEBHOOK_URL` | optional | Actionable notification adapters beyond the digest e-mail: `file` (private storage, default), `console`, `webhook` (https URL you control). Pass as workflow variables in the private copy; no hosted channel is defaulted |
 
 Generate the base64 values (Git Bash), and note `-w0`: a wrapped value breaks
 the restore step.

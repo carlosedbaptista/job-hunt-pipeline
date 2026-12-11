@@ -132,12 +132,14 @@ show the shape of the integration and are kept for reference.
 
 **What you receive in the email:**
 
-- Subject: `📊 Job Hunt Digest — May 17`
-- Body:
-  - Total jobs found
-  - Top 5 jobs with score
-  - Links to each job
-  - Call-to-action to open the dashboard
+- Subject: actionable summary, e.g. `Job Hunt: Decisions waiting - 2 to decide, 1 approval(s) pending, 1 blocked` (urgency, decisions, pendencies; quiet runs keep the heartbeat subject)
+- Body, decision first:
+  - Action summary: jobs worth deciding, blocked documents with questions,
+    approvals pending with expiry, visible failures
+  - Top jobs with score and links
+  - Verified documents attached, or blocked drafts announced with no files
+  - Optional extra channels via `NOTIFY_CHANNELS` (file in private storage
+    by default, console, or your own https webhook `NOTIFY_WEBHOOK_URL`)
 
 ---
 
