@@ -98,3 +98,52 @@ def test_owned_rust_is_not_a_gap():
     profile = {"skills": {"technical_default": ["Python", "Rust"]}}
     assert je.detect_central_stack_gap(
         "Requirements: deep Rust experience.", profile=profile) == []
+
+
+def test_digest_a_master_and_verhandlungssicher_caps_72_to_skip():
+    text = ("AI Engineer. Requirements: a Master's degree is required. "
+            "Verhandlungssicheres Deutsch ist Voraussetzung.")
+    assert je.detect_language_requirement_tier(text) == "hard"
+    assert je.detect_mandatory_degree_gap(text, profile=PROFILE)
+    capped, caps = je.apply_calibration_caps(72, text, profile=PROFILE)
+    assert capped == je.THRESHOLD_REVIEW - 1 and len(caps) == 2
+
+
+def test_digest_b_very_good_german_caps_72_to_skip():
+    text = ("Forward Deployed Engineer, senior client-facing profile. "
+            "Anforderungen: sehr gute Deutschkenntnisse sind erforderlich.")
+    capped, caps = je.apply_calibration_caps(72, text, profile=PROFILE)
+    assert capped == je.THRESHOLD_REVIEW - 1 and caps
+
+
+def test_digest_c_equivalent_experience_and_german_advantage_no_cap():
+    text = ("Senior Software Engineer, Knowledge Retrieval. Requirements: "
+            "Bachelor's degree or equivalent practical experience. "
+            "Very good German is an advantage, English is the working language.")
+    assert je.detect_language_requirement_tier(text) is None
+    assert je.detect_mandatory_degree_gap(text, profile=PROFILE) is None
+    capped, caps = je.apply_calibration_caps(72, text, profile=PROFILE)
+    assert capped == 72 and caps == []
+
+
+def test_degree_equivalent_german_wording_no_cap():
+    for text in ("Anforderungen: Masterabschluss oder gleichwertige Erfahrung.",
+                 "Requirements: Master's degree preferred, equivalent experience welcome.",
+                 "Bachelorabschluss von Vorteil."):
+        assert je.detect_mandatory_degree_gap(text, profile=PROFILE) is None, text
+
+
+def test_mandatory_bachelor_german_wording_caps():
+    text = "Anforderungen: abgeschlossenes Bachelorstudium ist Voraussetzung."
+    assert je.detect_mandatory_degree_gap(text, profile=PROFILE)
+    capped, _ = je.apply_calibration_caps(88, text, profile=PROFILE)
+    assert capped == je.THRESHOLD_REVIEW - 1
+
+
+def test_german_advantage_optional_but_required_clause_still_hard():
+    assert je.detect_language_requirement_tier(
+        "German is an advantage. English working language.") is None
+    assert je.detect_language_requirement_tier(
+        "Fluent German required, English is a plus.") == "hard"
+    assert je.detect_language_requirement_tier(
+        "Sehr gute Deutschkenntnisse von Vorteil.") is None

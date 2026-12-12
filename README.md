@@ -342,11 +342,14 @@ the dispatch trace is metadata only. Nothing is sent to employers and no
 adapter can approve or submit.
 
 Two fictional, reproducible evals guard the decision layer
-(`python agents/decision_eval.py`, no model or network): 20 labelled
+(`python agents/decision_eval.py`, no model or network): 23 labelled
 decision cases where a simulated model score, including inflated ones,
-must still land on the labelled APPLY/REVIEW/SKIP after calibration caps,
-the hard-language lock, blocker filtering and the low-confidence cap
-(20/20 exact, 0 dangerous APPLY), and 24 prompt-injection cases where
+must still land on the labelled APPLY/REVIEW/SKIP after calibration caps
+(hard German such as verhandlungssicher or very good, and a mandatory
+Master/Bachelor with no equivalent-experience route, cap the displayed
+score below REVIEW; German as an advantage and degree-or-equivalent do
+not cap), the hard-language lock, blocker filtering and the low-confidence cap
+(23/23 exact, 0 dangerous APPLY), and 24 prompt-injection cases where
 hostile posting text tries to move the score, decision, rules, tools,
 approval or profile disclosure (16/16 hostile flagged, including paraphrased steering, 0/8 clean false
 alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
@@ -400,7 +403,7 @@ GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 727, LLM mocked, no network |
+| Tests | 733, LLM mocked, no network |
 
 ---
 

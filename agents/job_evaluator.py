@@ -296,16 +296,64 @@ _HARD_LANGUAGE_RE = _lang_re(_HARD_LEVEL_RE)
 _INTERMEDIATE_LANGUAGE_RE = _lang_re(intermediate_level_pattern())
 
 
+_OPTIONAL_LANGUAGE_RE = re.compile(
+    r"\b(?:a plus|an advantage|advantageous|nice to have|desirable|preferred|"
+    r"helpful|beneficial|not required|not mandatory|von vorteil|"
+    r"wünschenswert|wuenschenswert|hilfreich|kein muss)\b", re.IGNORECASE)
+_MANDATORY_LANGUAGE_RE = re.compile(
+    r"\b(?:required|requirement|must|mandatory|essential|erforderlich|"
+    r"voraussetzung|vorausgesetzt|zwingend|erwartet|kenntnisse)\b",
+    re.IGNORECASE)
+
+
+def _clause_around(text, match):
+    start = max(text.rfind(".", 0, match.start()),
+                text.rfind("\n", 0, match.start()),
+                text.rfind(";", 0, match.start())) + 1
+    ends = [i for i in (text.find(".", match.end()),
+                        text.find("\n", match.end()),
+                        text.find(";", match.end())) if i != -1]
+    return text[start:min(ends) if ends else len(text)]
+
+
+def _language_match_is_optional(text, match):
+    """Optional marker in the same clause wins, unless the clause also
+    states a hard requirement ('fluent German required, English a plus'
+    is split by the comma; 'very good German is an advantage' is not)."""
+    clause = _clause_around(text, match)
+    rel = match.start() - (len(text[:match.start()]) - len(clause.lstrip()))         if False else None
+    # Clause-level check with comma sub-clauses: only the sub-clause that
+    # contains the language match decides.
+    start = max(text.rfind(".", 0, match.start()),
+                text.rfind("\n", 0, match.start()),
+                text.rfind(";", 0, match.start())) + 1
+    rel = match.start() - start
+    sub_start = max(clause.rfind(",", 0, rel), clause.rfind(";", 0, rel)) + 1
+    sub_ends = [i for i in (clause.find(",", rel), clause.find(";", rel))
+                if i != -1]
+    sub = clause[sub_start:min(sub_ends) if sub_ends else len(clause)]
+    if _MANDATORY_LANGUAGE_RE.search(sub):
+        return False
+    return bool(_OPTIONAL_LANGUAGE_RE.search(sub))
+
+
+def _first_non_optional(pattern, text):
+    for m in pattern.finditer(text):
+        if not _language_match_is_optional(text, m):
+            return m
+    return None
+
+
 def detect_language_requirement_tier(full_description: str, levels=None):
     """'hard' | 'intermediate' | None -- deterministic, scans the FULL text.
     `levels` overrides the intermediate band (tests; callers scoring for a
     different candidate level)."""
     text = full_description or ""
-    if _HARD_LANGUAGE_RE.search(text):
+    if _first_non_optional(_HARD_LANGUAGE_RE, text):
         return "hard"
     pattern = (_INTERMEDIATE_LANGUAGE_RE if levels is None
                else _lang_re(intermediate_level_pattern(levels)))
-    if pattern.search(text):
+    if _first_non_optional(pattern, text):
         return "intermediate"
     return None
 
@@ -319,12 +367,78 @@ def detect_hard_language_requirement(full_description: str):
     into the prompt as pipeline evidence -- the model still judges severity,
     but can no longer be blind to a requirement past the excerpt window."""
     text = full_description or ""
-    m = _HARD_LANGUAGE_RE.search(text) or _INTERMEDIATE_LANGUAGE_RE.search(text)
+    m = (_first_non_optional(_HARD_LANGUAGE_RE, text)
+         or _first_non_optional(_INTERMEDIATE_LANGUAGE_RE, text))
     if not m:
         return None
     start = max(0, m.start() - 80)
     end = min(len(text), m.end() + 80)
     return re.sub(r"\s+", " ", text[start:end]).strip()
+
+
+# Mandatory degree calibration. A required Master/Bachelor with no
+# equivalent-experience route is a hard eligibility screen for a candidate
+# whose profile does not claim that degree. "Degree or equivalent
+# experience" / "oder gleichwertige Erfahrung" explicitly opens the route
+# and never caps; preferred/desirable/von Vorteil never caps either.
+_DEGREE_RE = re.compile(
+    r"\b(?:master(?:'s|s)?|bachelor(?:'s|s)?)\b[^.\n]{0,60}"
+    r"\b(?:degree|abschluss|studium|diploma)\b"
+    r"|\b(?:degree|abschluss|studium)\b[^.\n]{0,40}"
+    r"\b(?:master|bachelor)\b"
+    r"|\b(?:masterabschluss|bachelorabschluss|masterstudium|"
+    r"bachelorstudium)\b"
+    r"|\b(?:m\.?sc\.?|b\.?sc\.?|mba)\b[^.\n]{0,40}"
+    r"\b(?:required|erforderlich|vorausgesetzt)\b",
+    re.IGNORECASE)
+_DEGREE_EQUIVALENT_RE = re.compile(
+    r"\b(?:or|oder)\b[^.\n]{0,50}\b(?:equivalent|gleichwertig\w*|"
+    r"vergleichbar\w*)\b|\b(?:equivalent|gleichwertig\w*|vergleichbar\w*)"
+    r"\b[^.\n]{0,50}\b(?:experience|erfahrung|qualification|qualifikation)\b",
+    re.IGNORECASE)
+_DEGREE_MANDATORY_RE = re.compile(
+    r"\b(?:required|requirement|must|mandatory|essential|erforderlich|"
+    r"voraussetzung|vorausgesetzt|zwingend|abgeschlossen\w*|"
+    r"you (?:have|hold|bring)|sie haben|ihr profil)\b", re.IGNORECASE)
+
+
+def _profile_degree_text(profile=None) -> str:
+    profile = PROFILE_DATA if profile is None else profile
+    if not isinstance(profile, dict):
+        return ""
+    parts = []
+    for key in ("education", "degree", "degrees", "qualifications"):
+        value = profile.get(key)
+        if isinstance(value, list):
+            parts.extend(str(v) for v in value)
+        elif value:
+            parts.append(str(value))
+    return " ".join(parts).lower()
+
+
+def detect_mandatory_degree_gap(full_description: str, profile=None):
+    """Evidence snippet when a Master/Bachelor is mandatory with no
+    equivalent-experience route and the profile does not claim it."""
+    text = full_description or ""
+    owned = _profile_degree_text(profile)
+    for m in _DEGREE_RE.finditer(text):
+        clause = _clause_around(text, m)
+        if _DEGREE_EQUIVALENT_RE.search(clause):
+            continue
+        if _OPTIONAL_LANGUAGE_RE.search(clause) and not \
+                _DEGREE_MANDATORY_RE.search(clause):
+            continue
+        level = "master" if "master" in m.group(0).lower() or \
+            re.search(r"m\.?sc|mba", m.group(0), re.IGNORECASE) else "bachelor"
+        if level in owned:
+            continue
+        heading_zone = text[max(0, m.start() - 400):m.start()]
+        if (_DEGREE_MANDATORY_RE.search(clause)
+                or _REQUIREMENTS_HEADING_RE.search(heading_zone)):
+            start = max(0, m.start() - 60)
+            end = min(len(text), m.end() + 60)
+            return re.sub(r"\s+", " ", text[start:end]).strip()
+    return None
 
 
 # Central-stack calibration. A posting can sound like "AI automation" while
@@ -472,14 +586,27 @@ def apply_calibration_caps(score, full_description: str, profile=None):
     """Deterministic score ceilings the model cannot talk past.
 
     Returns (capped_score, caps) where caps are human-readable reasons.
-    Hard language is handled separately as a blocker lock; this function
-    covers the softer calibration failures: intermediate language and a
-    central specialist stack the candidate does not have.
+    Hard language and a mandatory degree without an equivalent route cap
+    below REVIEW here as well as locking the decision, so the displayed
+    score can never sit in the REVIEW band for a disqualified posting.
+    Intermediate language and central-stack gaps cap softer.
     """
     if score is None:
         return score, []
     caps = []
     capped = score
+    if detect_language_requirement_tier(full_description) == "hard":
+        ceiling = THRESHOLD_REVIEW - 1
+        if capped > ceiling:
+            capped = ceiling
+        caps.append("hard language requirement caps score below REVIEW (SKIP)")
+    degree_gap = detect_mandatory_degree_gap(full_description, profile=profile)
+    if degree_gap:
+        ceiling = THRESHOLD_REVIEW - 1
+        if capped > ceiling:
+            capped = ceiling
+        caps.append("mandatory Master/Bachelor without equivalent-experience "
+                    "route caps score below REVIEW (SKIP)")
     if detect_language_requirement_tier(full_description) == "intermediate":
         ceiling = THRESHOLD_APPLY - 1
         if capped > ceiling:
@@ -851,6 +978,20 @@ def evaluate_job(job):
         # Intermediate language zone (working proficiency, or a level above
         # his own but below fluent) -> never a blocker, but APPLY is capped
         # at REVIEW so the call stays his (2026-08-17 product decision).
+        # Deterministic hard requirements win over the model's label: a
+        # model saying "soft" cannot un-block verhandlungssicher German or
+        # a mandatory degree read in the full text.
+        if detect_language_requirement_tier(desc_full) == "hard" and not any(
+                "german" in b.lower() or "deutsch" in b.lower()
+                or "language" in b.lower() for b in real_blockers):
+            real_blockers.append(lang_evidence or "Hard language requirement")
+        degree_gap = detect_mandatory_degree_gap(desc_full)
+        if degree_gap and not any("degree" in b.lower()
+                                  or "master" in b.lower()
+                                  or "bachelor" in b.lower()
+                                  for b in real_blockers):
+            real_blockers.append(
+                f"Mandatory degree without equivalent route: {degree_gap}")
         lang_req = str(ev.get("language_requirement", "") or "").strip().lower()
         if lang_req in ("none", "soft", "intermediate", "hard"):
             language_gap_intermediate = lang_req == "intermediate"

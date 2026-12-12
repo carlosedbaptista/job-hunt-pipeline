@@ -93,7 +93,7 @@ def test_unknown_channel_is_an_error_not_a_skip():
 
 def test_decision_eval_exact_and_no_dangerous_apply():
     result = decision_eval.run_decision_eval()
-    assert result["exact"] == result["cases"] == 20
+    assert result["exact"] == result["cases"] == 23
     assert result["dangerous_apply"] == 0
 
 
