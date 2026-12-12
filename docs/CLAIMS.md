@@ -29,24 +29,37 @@ same pull request.
 | Weekday runs at 09:00, 14:00 and 19:00 Europe/Zurich | `src/schedule_logic.py`: pure slot logic, DST-correct, holidays included, idempotent slot keys, bounded grace for delayed triggers | `tests/test_sources_schedule.py` DST, weekend, holiday and idempotency tests | GitHub cron is UTC-only and this public release cannot write workflow files, so the private copy must wire the documented seasonal crons or tick-and-gate; the logic is proven, the private trigger is setup. |
 | Source, dedup and confidence are auditable per run | Normalized schema with text/route confidence and source provenance in `src/job_sources.py`; counts-only run state from `src/unified_ingestor.py` | `tests/test_sources_schedule.py` run-state test | Counts and provenance only; posting and profile content never enter the run-state record. |
 
-## Final audit, 2026-12-11
+## Final audit, 2026-12-12
 
 Every row above was re-checked against the code, tests and evals at the
-phase 6 merge. Verdicts: agents, deterministic final say, calibration,
-German pre-scan, RAG refusal, fact base, blocking document gate, approval
-gate, private storage, Kimi resilience, notification payload and the eval
-numbers are supported as written, with the limits in the table. Source
-coverage, weekday schedule and notification delivery are supported as
-code plus private-copy setup, not as live public operation, and must be
-worded that way. The test count is re-measured in the same pull request
-that changes it.
+phase 9 merge `825bb52` (phases 7 to 9 included: final claim audit,
+paraphrase-resistant injection guard with the generalized central-stack
+cap, and the calibration fix that caps hard German and a mandatory
+degree without an equivalent-experience route below REVIEW). Measured
+at that merge: 733 tests, decision eval 23/23 exact with 0 dangerous
+APPLY, injection eval 16/16 hostile flagged with 0/8 clean false alarms.
+Verdicts: agents, deterministic final say, calibration, German and
+degree pre-scans, RAG refusal, fact base, blocking document gate,
+approval gate, private storage, Kimi resilience, notification payload
+and the eval numbers are supported as written, with the limits in the
+table. Source coverage, weekday schedule and notification delivery are
+supported as code plus private-copy setup, not as live public
+operation, and must be worded that way. The test count is re-measured
+in the same pull request that changes it.
 
-Recommended CV wording (safe for a recruiter to verify here):
+One market per application: the public claim that the source registry
+covers Switzerland and the UAE stays true for the system, but a CV or
+cover letter sent to one market must name only that market, so the
+other market never reads as a plan B. Use the matching variant below;
+do not merge them.
+
+Recommended CV wording, Switzerland-only variant (safe for a recruiter
+to verify here):
 
 > Job-Matching Pipeline with LLM Agents, RAG and Guardrails (personal),
 > github.com/carlosedbaptista/job-hunt-pipeline. Python pipeline that
-> finds and scores engineering roles in Switzerland and the UAE and
-> prepares evidence for human review; nothing is sent automatically.
+> finds and scores engineering roles in Switzerland and prepares
+> evidence for human review; nothing is sent automatically.
 > Three tool-calling LLM agents on a small custom runtime, no framework:
 > a decision agent investigates and scores each posting, an orchestrator
 > runs the rest, and a claim verifier checks generated claims against
@@ -59,7 +72,26 @@ Recommended CV wording (safe for a recruiter to verify here):
 > review, and external actions require recorded human approval. 700+
 > tests and CI.
 
-Recommended cover-letter sentence:
+Recommended CV wording, UAE-only variant (safe for a recruiter to
+verify here):
+
+> Job-Matching Pipeline with LLM Agents, RAG and Guardrails (personal),
+> github.com/carlosedbaptista/job-hunt-pipeline. Python pipeline that
+> finds and scores engineering roles in the UAE and prepares
+> evidence for human review; nothing is sent automatically.
+> Three tool-calling LLM agents on a small custom runtime, no framework:
+> a decision agent investigates and scores each posting, an orchestrator
+> runs the rest, and a claim verifier checks generated claims against
+> verified facts. Deterministic rules in code have the final say. RAG
+> over past evaluations (BM25) that refuses to answer when the evidence
+> is weak. An audit found a 96/100 match that hid a fluent-German
+> requirement; fixed with a deterministic pre-scan. Candidate facts in
+> CV and cover-letter drafts come only from a verified fact base
+> retrieved per job, unsupported claims block the draft before human
+> review, and external actions require recorded human approval. 700+
+> tests and CI.
+
+Recommended cover-letter sentence (names no market, safe in either):
 
 > My public job-matching pipeline applies the same discipline: LLM
 > agents investigate and score, deterministic rules have the final say,
@@ -70,7 +102,8 @@ Do not say: that UAE sources or the weekday trigger are live in this
 public repo, that a submission channel exists behind the approval gate,
 that notification reaches a real inbox or webhook by default, that the
 eval numbers measure live model quality, or a test count above the
-measured suite. Older wording that only said unsupported claims are
+measured suite. Do not name both markets in one application. Older
+wording that only said unsupported claims are
 "flagged for human review" understates the current blocking gate.
 
 ## Public release versus private operation

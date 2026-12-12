@@ -5,9 +5,12 @@
 A pipeline that finds engineering roles in Switzerland and the UAE, has
 tool-using LLM agents investigate and score them against a candidate profile
 with structured JSON output, and drafts a tailored CV and cover letter for the
-ones worth applying to. In a private copy it runs unattended on a weekday
-schedule on GitHub Actions; this public release ships the code, tests and
-fictional evals, and runs no data workflow. No server.
+ones worth applying to. This public release ships the code, tests and
+fictional evals, and runs no data workflow. Running it on a weekday
+schedule requires private-copy wiring: your own private repository,
+secrets, profile, sources, storage and notification channels, set up as
+documented in `GITHUB_ACTIONS_SETUP.md` and `EMAIL_SETUP.md`. Nothing
+here runs unattended out of the box. No server.
 
 **It drafts; it never applies.** No application, e-mail or form ever goes to
 an employer: every message the pipeline sends goes to the candidate's own
@@ -363,8 +366,10 @@ measured here.
 ## Architecture
 
 ```
-GitHub Actions (weekday slots 09:00/14:00/19:00 Europe/Zurich;
-                 slot logic in src/schedule_logic.py, DST-correct)
+Private copy on GitHub Actions (wiring required, see
+  GITHUB_ACTIONS_SETUP.md; weekday slots 09:00/14:00/19:00
+  Europe/Zurich, slot logic in src/schedule_logic.py, DST-correct;
+  this public release runs no data workflow)
   |
   |-- Adzuna ingestor        official API, country=ch, 21 queries,
   |                          one default location, 30 km radius
@@ -535,7 +540,11 @@ Read these before you adopt it.
 - **GitHub Actions only.** There is no hosted version and no UI beyond the
   generated dashboard. Notification channels beyond e-mail and private
   storage are adapters the private copy configures; none is live by default.
-- **Injection guard is lexical.** Novel hostile phrasing can evade it. The
+- **Injection guard is deterministic, not a model.** It combines strong
+  patterns with weak semantic signal families that flag only in
+  combination within a sentence, after unicode and spacing
+  normalization. Sufficiently novel hostile phrasing can still evade
+  it. The
   eligibility caps, document gate and approval gate do not depend on it,
   and a flagged posting still reaches the human capped at REVIEW.
 
