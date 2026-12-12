@@ -458,8 +458,17 @@ def evaluate_job(job):
             soft_concerns.append(
                 f"Intermediate language requirement detected (working proficiency/"
                 f"{je._INTERMEDIATE_LABEL}): above his {je._LEVEL_LABEL}, below fluent")
-    if not real_blockers and (lang_req == "hard" or tier == "hard"):
-        real_blockers = [lang_evidence or "Hard language requirement flagged by the agent"]
+    if lang_req == "hard" or tier == "hard":
+        if not any("german" in b.lower() or "deutsch" in b.lower()
+                   or "language" in b.lower() for b in real_blockers):
+            real_blockers.append(
+                lang_evidence or "Hard language requirement flagged by the agent")
+    degree_gap = je.detect_mandatory_degree_gap(desc_full)
+    if degree_gap and not any("degree" in b.lower() or "master" in b.lower()
+                              or "bachelor" in b.lower()
+                              for b in real_blockers):
+        real_blockers.append(
+            f"Mandatory degree without equivalent route: {degree_gap}")
 
     soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
     if injection_signals:

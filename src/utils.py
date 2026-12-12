@@ -157,7 +157,7 @@ def effective_decision(ev) -> str:
     """The single place that turns an evaluation record into a decision:
     thresholds on the score, then the hard-blocker lock (business rule: an
     unmet hard eligibility requirement is an automatic SKIP no matter how
-    high the score -- the score stays visible, the decision is capped),
+    high the score; calibration caps the displayed score below REVIEW too),
     then the low-confidence cap (a posting with too little text to evaluate
     never earns automatic APPLY / CV-CL generation)."""
     score = ev.get("score")

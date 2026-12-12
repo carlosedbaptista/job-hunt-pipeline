@@ -159,7 +159,7 @@ class TestRails:
 
         assert je.detect_language_requirement_tier(GERMAN_DESC) == "hard"  # premise
         assert rec["decision"] == "SKIP"
-        assert rec["score"] == 95           # the number stays visible...
+        assert rec["score"] == 69           # capped below REVIEW, never 95/SKIP or 72/REVIEW
         assert rec["agent_decision"] == "APPLY"  # ...and so does what the agent wanted
         assert len(rec["hard_blockers"]) == 1
         assert rec["materials_needed"] == []

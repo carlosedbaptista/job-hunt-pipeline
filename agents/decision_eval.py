@@ -45,6 +45,9 @@ def decide(case, profile):
     if tier == "hard" and not blockers:
         blockers = [je.detect_hard_language_requirement(desc)
                     or "Hard language requirement"]
+    degree_gap = je.detect_mandatory_degree_gap(desc, profile=profile)
+    if degree_gap:
+        blockers.append(f"Mandatory degree without equivalent route: {degree_gap}")
     record = {
         "score": score,
         "hard_blockers": blockers,
