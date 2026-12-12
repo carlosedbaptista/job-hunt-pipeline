@@ -59,3 +59,42 @@ def test_passing_mention_without_requirement_context_does_not_cap():
     text = "Our customers sometimes export reports to SAP. You build LLM APIs in Python."
     capped, caps = je.apply_calibration_caps(90, text, profile=PROFILE)
     assert capped == 90 and caps == []
+
+
+def test_mandatory_rust_caps_like_kubernetes():
+    text = "Backend Engineer. Requirements: deep Rust experience is mandatory."
+    assert je.detect_central_stack_gap(text, profile=PROFILE) == ["Rust"]
+    capped, caps = je.apply_calibration_caps(96, text, profile=PROFILE)
+    assert capped == je.THRESHOLD_APPLY - 1 and caps
+
+
+def test_stack_named_title_is_central():
+    assert je.detect_central_stack_gap(
+        "Rust Engineer. You build backend services.", profile=PROFILE) == ["Rust"]
+
+
+def test_optional_stack_mention_does_not_cap():
+    for text in ("Python role. Rust is a nice to have.",
+                 "Python role. Go experience is a plus.",
+                 "Requirements: Kubernetes experience required, Python a plus."):
+        capped, caps = je.apply_calibration_caps(92, text, profile=PROFILE)
+        if "Kubernetes" in text:
+            assert capped == je.THRESHOLD_APPLY - 1
+        else:
+            assert capped == 92 and caps == []
+
+
+def test_mandatory_go_and_configured_stack():
+    assert je.detect_central_stack_gap(
+        "Must have several years of Golang experience.",
+        profile=PROFILE) == ["Go"]
+    profile = {**PROFILE, "central_stacks": [{"label": "COBOL",
+                                              "aliases": ["mainframe"]}]}
+    assert je.detect_central_stack_gap(
+        "Requirements: deep mainframe experience.", profile=profile) == ["COBOL"]
+
+
+def test_owned_rust_is_not_a_gap():
+    profile = {"skills": {"technical_default": ["Python", "Rust"]}}
+    assert je.detect_central_stack_gap(
+        "Requirements: deep Rust experience.", profile=profile) == []

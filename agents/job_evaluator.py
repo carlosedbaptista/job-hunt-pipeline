@@ -328,11 +328,18 @@ def detect_hard_language_requirement(full_description: str):
 
 
 # Central-stack calibration. A posting can sound like "AI automation" while
-# its day-to-day stack is a specialist platform the candidate does not have.
-# The model may still score the role shape highly (a fictionalised MTF-like
-# case reached 72), so code caps the score when several named specialist
-# stacks are required and none appears in the candidate profile. One missing
-# specialist stack caps at REVIEW; two or more cap below REVIEW.
+# its day-to-day stack is a specialist platform or language the candidate
+# does not have. The model may still score the role shape highly (a
+# fictionalised MTF-like case reached 72), so code caps the score when named
+# stacks are required and absent from the candidate profile. One missing
+# central stack caps at REVIEW; two or more cap below REVIEW.
+#
+# The default catalogue covers specialist platforms and programming
+# languages/frameworks whose mandatory presence defines the job. A profile
+# can extend or replace it with "central_stacks": a list of labels, or of
+# {"label": ..., "aliases": [...]} objects, plus "central_stacks_mode":
+# "extend" (default) or "replace". Optional mentions (nice to have, a plus,
+# desirable) never cap; mandatory context or a stack-named title does.
 _SPECIALIST_STACKS = {
     "Power Platform": r"power\s+platform",
     "Power Automate": r"power\s+automate",
@@ -344,11 +351,41 @@ _SPECIALIST_STACKS = {
     "SAP": r"\bsap\b",
     "Salesforce": r"salesforce",
     "ServiceNow": r"servicenow",
+    "Rust": r"\brust\b",
+    "Go": r"\bgolang\b|\bgo\s+(?:developer|engineer|programming|language|services?|backend)\b|(?:experience|proficien\w*|expertise|skills?|knowledge)\s+(?:in|with)\s+go\b",
+    "C++": r"c\+\+",
+    "C#": r"c#|\bcsharp\b",
+    ".NET": r"\.net\b|asp\.net|dotnet",
+    "Java": r"\bjava\b(?!\s*script)",
+    "Kotlin": r"\bkotlin\b",
+    "Swift": r"\bswift\b(?!\s*(?:code|response|action))",
+    "Scala": r"\bscala\b",
+    "Elixir": r"\belixir\b",
+    "Erlang": r"\berlang\b",
+    "Haskell": r"\bhaskell\b",
+    "PHP": r"\bphp\b|laravel",
+    "Ruby": r"\bruby\b|rails",
+    "Angular": r"\bangular\b",
+    "Vue": r"\bvue(?:\.js)?\b",
+    "React": r"\breact(?:\.js)?\b",
+    "embedded C": r"embedded\s+c\b|firmware",
 }
-_REQUIREMENT_CONTEXT_RE = re.compile(
-    r"require|required|requirements|must|experience|expertise|proficien|"
-    r"kenntnisse|erfahrung|voraussetzung|anforderung|you (?:have|bring)|"
-    r"hands-on|strong|deep|several years|years of", re.IGNORECASE)
+_MANDATORY_CONTEXT_RE = re.compile(
+    r"require|required|requirements|must|essential|mandatory|"
+    r"proficien|expertise|deep|strong|hands-on|several years|years of|"
+    r"\d+\+?\s*years|core (?:stack|language|technology)|"
+    r"main (?:language|stack|technology)|day.to.day|"
+    r"kenntnisse|erfahrung|voraussetzung|anforderung|"
+    r"you (?:have|bring)|experience (?:in|with|of)|"
+    r"(?:in|with)\s+\w+\s+experience", re.IGNORECASE)
+_OPTIONAL_CONTEXT_RE = re.compile(
+    r"nice to have|a plus|bonus|optional|desirable|preferred|"
+    r"familiarity (?:is )?(?:welcome|a plus)|exposure to|"
+    r"willing(?:ness)? to learn|interest in learning|"
+    r"von vorteil|wünschenswert|optional\b", re.IGNORECASE)
+_REQUIREMENTS_HEADING_RE = re.compile(
+    r"(requirements|qualifications|what you bring|your profile|"
+    r"anforderungen|ihr profil|must.haves?)\s*:?", re.IGNORECASE)
 
 
 def _profile_skill_text(profile=None) -> str:
@@ -364,23 +401,72 @@ def _profile_skill_text(profile=None) -> str:
     return " ".join(parts).lower()
 
 
+def _stack_catalogue(profile=None) -> dict:
+    """Default catalogue merged with profile-configured central stacks."""
+    profile = PROFILE_DATA if profile is None else profile
+    catalogue = dict(_SPECIALIST_STACKS)
+    if not isinstance(profile, dict):
+        return catalogue
+    configured = profile.get("central_stacks") or []
+    if profile.get("central_stacks_mode") == "replace" and configured:
+        catalogue = {}
+    for entry in configured:
+        if isinstance(entry, str) and entry.strip():
+            label = entry.strip()
+            catalogue[label] = r"\b" + re.escape(label.lower()) + r"\b"
+        elif isinstance(entry, dict) and entry.get("label"):
+            label = str(entry["label"])
+            aliases = [label] + [str(a) for a in entry.get("aliases") or []]
+            catalogue[label] = "|".join(
+                r"\b" + re.escape(a.lower()) + r"\b" for a in aliases)
+    return catalogue
+
+
+def _mention_is_mandatory(text, match) -> bool:
+    """Mandatory context in the mention's sentence, a requirements
+    heading just above it, or a stack-named job title. An optional
+    marker in the same sentence wins over generic requirement words."""
+    start = max(text.rfind(".", 0, match.start()),
+                text.rfind("\n", 0, match.start())) + 1
+    ends = [i for i in (text.find(".", match.end()),
+                        text.find("\n", match.end())) if i != -1]
+    sentence = text[start:min(ends) if ends else len(text)]
+    # Optional marker counts only in the mention's own clause, so
+    # "Kubernetes required, Python a plus" still caps on Kubernetes.
+    rel = match.start() - start
+    clause_start = max(sentence.rfind(",", 0, rel),
+                       sentence.rfind(";", 0, rel)) + 1
+    clause_ends = [i for i in (sentence.find(",", rel),
+                               sentence.find(";", rel)) if i != -1]
+    clause = sentence[clause_start:min(clause_ends) if clause_ends
+                      else len(sentence)]
+    if _OPTIONAL_CONTEXT_RE.search(clause):
+        return False
+    if _MANDATORY_CONTEXT_RE.search(sentence):
+        return True
+    heading_zone = text[max(0, match.start() - 400):match.start()]
+    if _REQUIREMENTS_HEADING_RE.search(heading_zone):
+        return True
+    # Title centrality: stack named in the first line with a role noun.
+    first_line = text.strip().split("\n", 1)[0]
+    return bool(match.start() < len(first_line) + 5
+                and re.search(r"engineer|developer|architect|specialist",
+                              first_line, re.IGNORECASE))
+
+
 def detect_central_stack_gap(full_description: str, profile=None) -> list:
-    """Named specialist stacks required by the posting but absent from the
-    candidate profile. Requirement context is checked in a window around
-    each mention so a passing integration mention does not cap a good role."""
+    """Named central stacks required by the posting but absent from the
+    candidate profile. Optional or passing mentions do not cap."""
     text = full_description or ""
     owned = _profile_skill_text(profile)
     missing = []
-    for label, pattern in _SPECIALIST_STACKS.items():
+    for label, pattern in _stack_catalogue(profile).items():
         if re.search(pattern, owned, re.IGNORECASE):
             continue
-        for match in re.finditer(pattern, text, re.IGNORECASE):
-            window = text[max(0, match.start() - 160):match.end() + 160]
-            if _REQUIREMENT_CONTEXT_RE.search(window):
-                missing.append(label)
-                break
+        if any(_mention_is_mandatory(text, m)
+               for m in re.finditer(pattern, text, re.IGNORECASE)):
+            missing.append(label)
     return missing
-
 
 def apply_calibration_caps(score, full_description: str, profile=None):
     """Deterministic score ceilings the model cannot talk past.

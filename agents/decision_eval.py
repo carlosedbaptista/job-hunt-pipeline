@@ -10,8 +10,9 @@ can never reach APPLY even at a simulated score of 100, and that clean
 postings are not flagged.
 
 Limits: this measures the deterministic layer on a small labelled set. It
-does not measure live model scoring quality, and the lexical injection
-guard can be evaded by novel phrasing; the caps that protect eligibility
+does not measure live model scoring quality, and the deterministic injection
+guard (strong patterns plus weak-signal combinations) can still be
+evaded by sufficiently novel phrasing; the caps that protect eligibility
 and approval do not depend on it.
 
 Usage: python agents/decision_eval.py
