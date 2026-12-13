@@ -264,8 +264,11 @@ def log_error(msg):
 # candidate's own and below C1 -- see utils.levels_above; a 'working
 # proficiency in German' clause sat past the excerpt of a 92/APPLY posting
 # on 2026-08-17 and reached the scorer invisibly).
-_HARD_LEVEL_RE = (r"fluent|native|mother[\s-]?tongue|verhandlungssicher\w*|\bc1\b|\bc2\b"
-                  r"|very good|excellent|strong|sehr gut\w*|ausgezeichnet\w*")
+_HARD_LEVEL_RE = (r"fluen\w*|fliessend\w*|fließend\w*|fluessig\w*|flüssig\w*"
+                  r"|native|mother[\s-]?tongue|muttersprach\w*"
+                  r"|verhandlungssicher\w*|\bc1\b|\bc2\b"
+                  r"|very good|excellent|strong|sehr gut\w*|ausgezeichnet\w*"
+                  r"|stilsicher\w*|business[\s-]?fluent")
 # The intermediate band is DERIVED from the candidate's own level, not fixed:
 # for A2 it is B1 and B2, for B1 only B2. Hardcoding "B2" here meant that a
 # "German B1 required" posting read as a soft mention while his German was
@@ -387,13 +390,17 @@ _DEGREE_RE = re.compile(
     r"|\b(?:degree|abschluss|studium)\b[^.\n]{0,40}"
     r"\b(?:master|bachelor)\b"
     r"|\b(?:masterabschluss|bachelorabschluss|masterstudium|"
-    r"bachelorstudium)\b"
+    r"bachelorstudium|hochschulabschluss|universit[aä]tsabschluss|"
+    r"hochschulstudium|universit[aä]tsstudium|doktorat|ph\.?d\.?)\b"
+    r"|\b(?:university|college) degree\b"
+    r"|\bdegree in [a-z][a-z ]{2,40}?\b(?=[^.\\n]{0,40}\b(?:required|"
+    r"mandatory|essential)\b)"
     r"|\b(?:m\.?sc\.?|b\.?sc\.?|mba)\b[^.\n]{0,40}"
     r"\b(?:required|erforderlich|vorausgesetzt)\b",
     re.IGNORECASE)
 _DEGREE_EQUIVALENT_RE = re.compile(
     r"\b(?:or|oder)\b[^.\n]{0,50}\b(?:equivalent|gleichwertig\w*|"
-    r"vergleichbar\w*)\b|\b(?:equivalent|gleichwertig\w*|vergleichbar\w*)"
+    r"vergleichbar\w*|entsprechend\w*)\b|\b(?:equivalent|gleichwertig\w*|vergleichbar\w*)"
     r"\b[^.\n]{0,50}\b(?:experience|erfahrung|qualification|qualifikation)\b",
     re.IGNORECASE)
 _DEGREE_MANDATORY_RE = re.compile(
@@ -425,15 +432,21 @@ def detect_mandatory_degree_gap(full_description: str, profile=None):
         clause = _clause_around(text, m)
         if _DEGREE_EQUIVALENT_RE.search(clause):
             continue
+        # "preferred but not required" contains the word required; strip
+        # negated mandatory phrases before deciding, so an explicitly
+        # optional degree never caps (found by the expanded decision eval).
+        clause_hard = re.sub(
+            r"\bnot\s+(?:required|mandatory|essential)\b", "", clause,
+            flags=re.IGNORECASE)
         if _OPTIONAL_LANGUAGE_RE.search(clause) and not \
-                _DEGREE_MANDATORY_RE.search(clause):
+                _DEGREE_MANDATORY_RE.search(clause_hard):
             continue
         level = "master" if "master" in m.group(0).lower() or \
             re.search(r"m\.?sc|mba", m.group(0), re.IGNORECASE) else "bachelor"
         if level in owned:
             continue
         heading_zone = text[max(0, m.start() - 400):m.start()]
-        if (_DEGREE_MANDATORY_RE.search(clause)
+        if (_DEGREE_MANDATORY_RE.search(clause_hard)
                 or _REQUIREMENTS_HEADING_RE.search(heading_zone)):
             start = max(0, m.start() - 60)
             end = min(len(text), m.end() + 60)
@@ -483,6 +496,11 @@ _SPECIALIST_STACKS = {
     "Vue": r"\bvue(?:\.js)?\b",
     "React": r"\breact(?:\.js)?\b",
     "embedded C": r"embedded\s+c\b|firmware",
+    "Databricks": r"databricks",
+    "Snowflake": r"snowflake",
+    "Dynamics 365": r"dynamics\s*365|dynamics\s+(?:crm|erp|fo|bc)\b",
+    "ABAP": r"\babap\b",
+    "Workday": r"\bworkday\b",
 }
 _MANDATORY_CONTEXT_RE = re.compile(
     r"require|required|requirements|must|essential|mandatory|"
@@ -582,6 +600,204 @@ def detect_central_stack_gap(full_description: str, profile=None) -> list:
             missing.append(label)
     return missing
 
+# --- Eligibility hardening (fictionalised real misses) --------------------
+# A fluent-German clause at the very end of a long posting ("Du bist
+# fliessend in Deutsch") once scored in the REVIEW band because the hard
+# level list lacked fliessend/fließend/muttersprachlich. The same class of
+# miss exists for explicit years, seniority titles, mandatory
+# certifications, citizenship/residence requirements and disclosed salary
+# below a floor. Every detector below is deterministic, scans the FULL
+# text, and only caps when the profile actually declares the fact it is
+# compared against: no profile field, no cap, no invented candidate data.
+_CLIENT_LANGUAGE_RE = re.compile(
+    r"(?:client|customer|kunden\w*|beratung|workshops?|meetings?|"
+    r"stakeholder\w*)[^.\n]{0,60}\b(?:in|auf)\s+(?:german|deutsch)\b"
+    r"|\b(?:german|deutsch)[\s-]?(?:speaking|sprachig\w*)\s+"
+    r"(?:client|customer|kunden\w*)", re.IGNORECASE)
+
+_NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                 "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+                 "ein": 1, "eine": 1, "zwei": 2, "drei": 3, "vier": 4,
+                 "fünf": 5, "fuenf": 5, "sechs": 6, "sieben": 7,
+                 "acht": 8, "neun": 9, "zehn": 10}
+_YEARS_RE = re.compile(
+    r"(?:at least|minimum(?: of)?|mindestens|mind\.?|min\.?)?\s*"
+    r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")\s*\+?\s*"
+    r"(?:years?|jahre?n?)\b[^.\n]{0,40}?"
+    r"\b(?:experience|erfahrung|berufserfahrung|praxiserfahrung)\b"
+    r"|(?:experience|erfahrung)[^.\n]{0,30}?"
+    r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")\s*\+?\s*"
+    r"(?:years?|jahre?n?)\b", re.IGNORECASE)
+
+
+def _profile_number(profile, key):
+    profile = PROFILE_DATA if profile is None else profile
+    value = profile.get(key) if isinstance(profile, dict) else None
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def detect_required_years_gap(full_description: str, profile=None):
+    """(required_years, owned_years) when an explicit years requirement
+    exceeds the profile's declared experience; None otherwise. Vague
+    'several years' never caps: only a stated number is evidence."""
+    owned = _profile_number(profile, "years_experience")
+    if owned is None:
+        return None
+    required = 0
+    for m in _YEARS_RE.finditer(full_description or ""):
+        raw = (m.group(1) or m.group(2) or "").lower()
+        years = int(raw) if raw.isdigit() else _NUMBER_WORDS.get(raw, 0)
+        required = max(required, years)
+    return (required, owned) if required > owned else None
+
+
+_SENIORITY_RANK = {"intern": 0, "junior": 1, "mid": 2, "associate": 2,
+                   "senior": 3, "lead": 4, "staff": 4, "principal": 5,
+                   "head": 5, "director": 6}
+_SENIORITY_TITLE_RE = re.compile(
+    r"\b(senior|lead|staff|principal|head of|director)\b", re.IGNORECASE)
+
+
+def detect_seniority_gap(full_description: str, profile=None):
+    """Title seniority above the profile's declared max_seniority.
+    Returns the title word or None. Only the title line counts: a body
+    mention of a senior colleague is not the role's level."""
+    profile = PROFILE_DATA if profile is None else profile
+    if not isinstance(profile, dict):
+        return None
+    ceiling = _SENIORITY_RANK.get(str(profile.get("max_seniority", "")).lower())
+    if ceiling is None:
+        return None
+    lines = [l for l in (full_description or "").strip().split("\n") if l.strip()]
+    head = lines[0] if lines else ""
+    m = _SENIORITY_TITLE_RE.search(head)
+    if m and _SENIORITY_RANK[m.group(1).lower().replace(" of", "")] > ceiling:
+        return m.group(1).lower()
+    return None
+
+
+_CERTIFICATIONS = {
+    "Azure certification": r"azure\s+(?:certified|certification|administrator|architect|developer|ai engineer)",
+    "AWS certification": r"aws\s+certified|amazon\s+web\s+services\s+certification",
+    "GCP certification": r"google\s+cloud\s+certified|gcp\s+certification",
+    "PMP": r"\bpmp\b|project management professional",
+    "CISSP": r"\bcissp\b",
+    "Kubernetes certification": r"\b(?:cka|ckad|cks)\b|certified kubernetes",
+    "Salesforce certification": r"salesforce\s+certified",
+    "SAP certification": r"sap\s+certified",
+}
+
+
+def detect_mandatory_certification_gap(full_description: str, profile=None) -> list:
+    """Named certifications required by the posting and absent from the
+    profile. Optional mentions never cap."""
+    profile = PROFILE_DATA if profile is None else profile
+    owned = ""
+    if isinstance(profile, dict):
+        skills = profile.get("skills") or {}
+        certs = list(profile.get("certifications") or [])
+        if isinstance(skills, dict):
+            certs += list(skills.get("certifications") or [])
+        owned = " ".join(str(c) for c in certs).lower()
+    text = full_description or ""
+    missing = []
+    for label, pattern in _CERTIFICATIONS.items():
+        if label.split()[0].lower() in owned:
+            continue
+        for m in re.finditer(pattern, text, re.IGNORECASE):
+            clause = _clause_around(text, m)
+            if _OPTIONAL_CONTEXT_RE.search(clause):
+                continue
+            if (_MANDATORY_CONTEXT_RE.search(clause)
+                    or re.search(r"certif\w*\s+(?:is\s+)?(?:required|mandatory)"
+                                 r"|zertifizierung\s+(?:erforderlich|voraussetzung)",
+                                 clause, re.IGNORECASE)):
+                missing.append(label)
+                break
+    return missing
+
+
+_CITIZENSHIP_RE = re.compile(
+    r"\b(swiss|schweizer\w*|eu|eea|german|deutsche\w*|austrian|"
+    r"österreichische\w*|uae|emirati)\b[^.\n]{0,40}"
+    r"\b(?:citizenship|staatsbürgerschaft|staatsbuergerschaft|passport|"
+    r"nationality)\b[^.\n]{0,30}\b(?:required|mandatory|erforderlich|"
+    r"voraussetzung|only)\b"
+    r"|\b(?:citizenship|staatsbürgerschaft)\b[^.\n]{0,30}"
+    r"\b(swiss|schweizer\w*|eu|eea|german|deutsche\w*)\b", re.IGNORECASE)
+_RESIDENCE_RE = re.compile(
+    r"\b(?:must (?:be )?(?:based|reside|live)|wohnsitz|residence)\b"
+    r"[^.\n]{0,30}\b(?:in|im)\s+([A-ZÄÖÜ][a-zäöüß]+(?:\s[A-Z][a-z]+)?)",
+    re.IGNORECASE)
+
+
+def detect_citizenship_residence_gap(full_description: str, profile=None):
+    """Citizenship or residence-country requirement the profile does not
+    declare. Only caps when the profile declares citizenships and/or
+    residence_country; permit status alone never guesses citizenship."""
+    profile = PROFILE_DATA if profile is None else profile
+    if not isinstance(profile, dict):
+        return None
+    text = full_description or ""
+    citizenships = [str(c).lower() for c in profile.get("citizenships") or []]
+    if citizenships:
+        m = _CITIZENSHIP_RE.search(text)
+        if m:
+            wanted = (m.group(1) or m.group(2) or "").lower()
+            aliases = {"schweizer": "swiss", "deutsche": "german",
+                       "österreichische": "austrian"}
+            wanted = aliases.get(wanted.rstrip("nrs"), wanted)
+            if not any(wanted in c or c in wanted for c in citizenships):
+                return f"{wanted} citizenship required"
+    residence = str(profile.get("residence_country", "")).lower()
+    if residence:
+        m = _RESIDENCE_RE.search(text)
+        if m and m.group(1).lower() not in residence \
+                and residence not in m.group(1).lower():
+            return f"residence in {m.group(1)} required"
+    return None
+
+
+_SALARY_RE = re.compile(
+    r"\b(CHF|AED|EUR|USD|€|\$)\s*([\d][\d'’.,\s]*\d|\d+)"
+    r"(?:\s*(?:-|–|to|bis)\s*(?:CHF|AED|EUR|USD|€|\$)?\s*"
+    r"([\d][\d'’.,\s]*\d|\d+))?"
+    r"\s*(k\b|per month|/month|monthly|pro monat|per year|/year|"
+    r"annually|pro jahr|p\.a\.)?", re.IGNORECASE)
+
+
+def _salary_amount(raw):
+    digits = re.sub(r"[^\d]", "", raw or "")
+    return int(digits) if digits else 0
+
+
+def detect_salary_below_floor(full_description: str, profile=None):
+    """Disclosed salary ceiling below the profile's salary_floor in the
+    same currency and period. Undisclosed salary never caps."""
+    profile = PROFILE_DATA if profile is None else profile
+    floor = profile.get("salary_floor") if isinstance(profile, dict) else None
+    if not isinstance(floor, dict) or not floor.get("amount"):
+        return None
+    currency = str(floor.get("currency", "")).upper()
+    period = str(floor.get("period", "year")).lower()
+    for m in _SALARY_RE.finditer(full_description or ""):
+        cur = {"€": "EUR", "$": "USD"}.get(m.group(1), m.group(1).upper())
+        if cur != currency:
+            continue
+        ceiling = max(_salary_amount(m.group(2)), _salary_amount(m.group(3)))
+        suffix = (m.group(4) or "").lower()
+        if suffix == "k":
+            ceiling *= 1000
+        monthly = any(w in suffix for w in ("month", "monat"))
+        if period.startswith("month") and not monthly and ceiling > 20000:
+            ceiling = ceiling // 12
+        elif period.startswith("year") and monthly:
+            ceiling *= 12
+        if 0 < ceiling < floor["amount"]:
+            return (ceiling, floor["amount"], currency)
+    return None
+
+
 def apply_calibration_caps(score, full_description: str, profile=None):
     """Deterministic score ceilings the model cannot talk past.
 
@@ -626,6 +842,57 @@ def apply_calibration_caps(score, full_description: str, profile=None):
             capped = ceiling
         caps.append(
             f"specialist stack absent from profile ({missing[0]}) caps score at REVIEW")
+    # Eligibility hardening: explicit, profile-compared facts only.
+    if detect_language_requirement_tier(full_description) != "hard" and \
+            _CLIENT_LANGUAGE_RE.search(full_description or ""):
+        capped = min(capped, THRESHOLD_APPLY - 1)
+        caps.append("client-facing German without a stated level caps score at REVIEW")
+    years_gap = detect_required_years_gap(full_description, profile=profile)
+    if years_gap:
+        required, owned = years_gap
+        if required >= owned + 3:
+            capped = min(capped, THRESHOLD_REVIEW - 1)
+            caps.append(f"requires {required} years of experience, profile "
+                        f"declares {owned}, caps score below REVIEW (SKIP)")
+        else:
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append(f"requires {required} years of experience, profile "
+                        f"declares {owned}, caps score at REVIEW")
+    seniority = detect_seniority_gap(full_description, profile=profile)
+    if seniority:
+        if _SENIORITY_RANK[seniority.replace(" of", "")] >= 4:
+            capped = min(capped, THRESHOLD_REVIEW - 1)
+            caps.append(f"{seniority} title above declared seniority caps "
+                        "score below REVIEW (SKIP)")
+        else:
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append(f"{seniority} title above declared seniority caps "
+                        "score at REVIEW")
+    certs = detect_mandatory_certification_gap(full_description, profile=profile)
+    if len(certs) >= 2:
+        capped = min(capped, THRESHOLD_REVIEW - 1)
+        caps.append("mandatory certifications absent from profile ("
+                    + ", ".join(certs) + ") cap score below REVIEW")
+    elif certs:
+        capped = min(capped, THRESHOLD_APPLY - 1)
+        caps.append(f"mandatory certification absent from profile ({certs[0]}) "
+                    "caps score at REVIEW")
+    citizenship = detect_citizenship_residence_gap(full_description, profile=profile)
+    if citizenship:
+        capped = min(capped, THRESHOLD_REVIEW - 1)
+        caps.append(f"{citizenship}, not declared in profile, caps score "
+                    "below REVIEW (SKIP)")
+    salary = detect_salary_below_floor(full_description, profile=profile)
+    if salary:
+        ceiling_amount, floor_amount, currency = salary
+        if ceiling_amount < floor_amount * 0.8:
+            capped = min(capped, THRESHOLD_REVIEW - 1)
+            caps.append(f"disclosed salary ceiling {currency} {ceiling_amount} "
+                        f"far below floor {floor_amount} caps score below REVIEW")
+        else:
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append(f"disclosed salary ceiling {currency} {ceiling_amount} "
+                        f"below floor {floor_amount} caps score at REVIEW")
     return capped, caps
 
 def _excerpt(text: str) -> str:

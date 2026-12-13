@@ -23,6 +23,7 @@ The check fails closed: if visibility cannot be read, the run stops too.
 | What | Where | Visible to |
 |---|---|---|
 | Postings, scores, evaluation history | Private storage (`PRIVATE_STORAGE_DIR`, outside any checkout); legacy `data/`/`digests/` in a private copy are gitignored and migratable | Anyone with access to that private storage |
+| Shadow-mode records | Private storage `shadow/`; SHA-256 of the job key, decision labels, score and cap codes only, never posting text, titles or companies |
 | Approvals and audit trail | Private storage `approvals/` + `audit/`; metadata only (ids, action, transitions, approver, document hash) | Anyone with access to that private storage |
 | Document-gate trace | Private storage `trace/document_gate.jsonl`; metadata only (status, counts, rule codes, supported fact ids, draft/bundle hashes, approval id) | Anyone with access to that private storage |
 | Blocked drafts | Gitignored generated folder `document_gate.json` with questions and violations; the draft text is not stored or delivered and no document is rendered | Anyone with access to the private copy |
@@ -76,7 +77,7 @@ when the search is over.
 ## Private storage and migration
 
 `src/private_storage.py` is the door for operational state: approvals,
-audit trail, run state and history. Set `PRIVATE_STORAGE_DIR` to a private
+audit trail, run state, history and shadow-mode records. Set `PRIVATE_STORAGE_DIR` to a private
 volume, encrypted folder or synced private directory. The default is a
 per-user data directory. A root inside any git worktree is refused, even a
 private repository: committed operational data lives in git history
