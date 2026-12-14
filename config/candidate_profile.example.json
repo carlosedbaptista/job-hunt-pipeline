@@ -57,5 +57,15 @@
       "period": "YYYY - YYYY"
     }
   ],
-  "hobbies": ""
+  "hobbies": "",
+  "_eligibility_comment": "Optional deterministic eligibility facts. A detector only caps when its field is declared: years_experience vs explicit required years, max_seniority (junior|mid|senior|lead) vs title seniority, citizenships/residence_country vs citizenship or residence requirements, salary_floor vs disclosed salary in the same currency. Leave a field out and that detector never caps; never write a fact you cannot defend.",
+  "years_experience": 2,
+  "max_seniority": "mid",
+  "citizenships": [],
+  "residence_country": "",
+  "salary_floor": {
+    "currency": "CHF",
+    "amount": 0,
+    "period": "year"
+  }
 }

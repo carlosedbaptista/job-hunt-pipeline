@@ -111,7 +111,7 @@ so wire one of these in the private copy:
 
 ## Approval gate and private storage in the private copy
 
-Operational state (approvals, audit trail, run state, history) belongs in
+Operational state (approvals, audit trail, run state, history, shadow-mode records) belongs in
 private storage outside git: set `PRIVATE_STORAGE_DIR` to a path on a
 private volume or synced private directory that the private copy can
 reach, and pass it (plus optional `APPROVAL_TTL_HOURS`, default 72)

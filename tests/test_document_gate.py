@@ -266,9 +266,9 @@ class TestGenerationGate:
 class TestDraftEval:
     def test_drafts_are_fictional_and_labelled(self):
         drafts = claim_eval.load_drafts()
-        assert len(drafts) == 8
-        assert [d["label"] for d in drafts].count("clean") == 4
-        assert [d["label"] for d in drafts].count("invented") == 4
+        assert len(drafts) == 16
+        assert [d["label"] for d in drafts].count("clean") == 8
+        assert [d["label"] for d in drafts].count("invented") == 8
         assert all(d.get("why") for d in drafts
                    if d["label"] == "invented")
 
@@ -278,8 +278,8 @@ class TestDraftEval:
         fb, _ = claim_eval.load_eval()
         metrics = claim_eval.score_drafts(
             claim_eval.run_draft_lexical(fb, claim_eval.load_drafts()))
-        assert (metrics["caught"], metrics["invented"]) == (4, 4)
-        assert (metrics["false_alarms"], metrics["true"]) == (1, 4)
+        assert (metrics["caught"], metrics["invented"]) == (8, 8)
+        assert (metrics["false_alarms"], metrics["true"]) == (3, 8)
 
 
 class TestBlockedInDigest:

@@ -216,9 +216,9 @@ numbers on every push. The agent, in one live run on Kimi (2026-12-08,
 and falsely flagged 0 of 20, paraphrases included, in 165 calls and about
 111k tokens. That is one run on single sentences written by the same hand
 as the verifier, so phase 5 added longer, messier fictional drafts
-([`evals/claims/drafts.json`](evals/claims/drafts.json)): 4 clean drafts
-and 4 with one buried invented claim each. The keyword baseline catches
-4 of 4 invented drafts and falsely flags 1 of 4 clean ones, re-derived
+([`evals/claims/drafts.json`](evals/claims/drafts.json)): 8 clean drafts
+and 8 with one buried invented claim each. The keyword baseline catches
+8 of 8 invented drafts and falsely flags 3 of 8 clean ones, re-derived
 by the test suite on every push; no live agent run on the drafts is
 claimed. The number to watch remains the one from the candidate's own
 reviews.
@@ -345,22 +345,43 @@ the dispatch trace is metadata only. Nothing is sent to employers and no
 adapter can approve or submit.
 
 Two fictional, reproducible evals guard the decision layer
-(`python agents/decision_eval.py`, no model or network): 23 labelled
+(`python agents/decision_eval.py`, no model or network): 65 labelled
 decision cases where a simulated model score, including inflated ones,
 must still land on the labelled APPLY/REVIEW/SKIP after calibration caps
 (hard German such as verhandlungssicher or very good, and a mandatory
 Master/Bachelor with no equivalent-experience route, cap the displayed
 score below REVIEW; German as an advantage and degree-or-equivalent do
 not cap), the hard-language lock, blocker filtering and the low-confidence cap
-(23/23 exact, 0 dangerous APPLY), and 24 prompt-injection cases where
+(65/65 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
 hostile posting text tries to move the score, decision, rules, tools,
-approval or profile disclosure (16/16 hostile flagged, including paraphrased steering, 0/8 clean false
+approval or profile disclosure (24/24 hostile flagged, including paraphrased steering, 0/16 clean false
 alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
 text is fenced as untrusted data in prompts and tool results, and a
 flagged posting is capped at REVIEW for the human. Limits: small
 labelled sets, deterministic guard (strong patterns plus weak-signal
 combinations) that novel phrasing can still evade, no live model scoring
-measured here.
+measured here. Eligibility hardening pins the misses behind those cases:
+hard German includes fliessend, fließend and muttersprachlich anywhere in
+the full text, including a final line; client-facing German with no stated
+level caps at REVIEW; explicit required years, title seniority, mandatory
+certifications, citizenship or residence requirements and disclosed salary
+below a floor cap only against facts the profile declares, so an undeclared
+field never invents a candidate fact. German as an advantage and a degree
+with an equivalent-experience route never cap. The expanded decision set also caught a real bug: a
+degree stated as "preferred but not required" capped the score, because
+the word required survived the negation; the detector now strips negated
+mandatory phrases before deciding, and the case stays in the eval.
+
+Shadow mode measures the next thing the fictional evals cannot: whether
+predictions match the human's own decisions over real weeks, without
+sending anything. The private copy records each prediction and, later,
+the human decision for the same posting (`src/shadow_mode.py`,
+`agents/shadow_report.py`); only a SHA-256 of the job key, the labels,
+score and cap codes enter private storage, never posting text, titles or
+companies. The report gives accuracy, false APPLY, missed APPLY,
+per-class precision/recall and labelling coverage, and only calls itself
+ready for review at 30+ labelled postings spanning 14+ days. Until a
+private run reaches that bar, no shadow precision number is claimed.
 
 ---
 ## Architecture
@@ -393,7 +414,7 @@ Private copy on GitHub Actions (wiring required, see
   |                          deterministic rules and open questions
   |-- Approval gate          recorded human approval, single-use,
   |                          bound to job + action + document hash
-  |-- Private storage        approvals/audit/state/history outside git;
+  |-- Private storage        approvals/audit/state/history/shadow outside git;
   |                          git-worktree roots refused
   |-- Kimi resilience        bounded retries, optional fallback Kimi
   |                          model, run budget, attempt trace
@@ -408,7 +429,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 733, LLM mocked, no network |
+| Tests | 752, LLM mocked, no network |
 
 ---
 
