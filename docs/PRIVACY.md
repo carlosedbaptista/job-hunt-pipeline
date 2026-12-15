@@ -30,6 +30,7 @@ The check fails closed: if visibility cannot be read, the run stops too.
 | Applications tracker | Private storage; if kept in the private copy, `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
 | Your profile and facts | GitHub secrets (`CANDIDATE_PROFILE_B64`, `CANDIDATE_FACTS_B64`) | Restored in CI only |
 | Workflow logs | GitHub Actions | Anyone with repo access; public if the repo is public |
+| MCP server (local stdio) | No storage of its own; `search_past_evaluations` reads `JOB_HUNT_HISTORY_DIR`, `shadow_report` reads private-storage `shadow/`, `claims_matrix` reads `docs/CLAIMS.md` | The local MCP client process you launch; results carry history company/title/score/decision metadata, so only point it at a private history from a trusted local client. No write, send, approve or profile tool exists, and no network port is opened |
 | Kimi attempt trace | In-process metadata (model, latency, tokens, cost); no prompt or profile content | Wherever the private run logs it |
 
 ## Third-party data

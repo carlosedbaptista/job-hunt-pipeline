@@ -22,8 +22,9 @@ same pull request.
 | Claim verifier blocks unsupported claims end to end | `agents/claim_verifier.py` marks claims supported with fact ids or to confirm and never rewrites; `src/document_gate.py` blocks rendering, upload, delivery and approval requests on any to-confirm claim, unfinished check, deterministic rule violation (dash, Bachelor/Master wording, German above the configured level, availability outside the configured wording, photo on the cover letter) or open human question; verified bundles are hash-bound to a pending approval and any edit invalidates both | `tests/test_document_gate.py`, claim-verifier and fact-RAG tests | The gate proves refusal and hash binding with fictional data; no submission channel is wired behind the approval yet, and a verified draft still needs the human approval decision. |
 | First eval caught 18 invented claims with no false alarms; keyword baseline had 7 of 20 false alarms | `evals/claims/cases.json`, `evals/claims/agent_run_2026-12-08.json`, `agents/claim_eval.py` | Test suite re-derives the keyword baseline | One live agent run on single labelled sentences with a fictional candidate. |
 | Longer fictional drafts: keyword baseline catches 8 of 8 buried inventions, falsely flags 3 of 8 clean drafts | `evals/claims/drafts.json`, `agents/claim_eval.py --drafts` | `tests/test_document_gate.py` draft-eval tests re-derive both numbers | Lexical baseline only; no live agent run on the drafts is claimed, and 16 fictional drafts are a regression set, not a quality guarantee. |
-| 700+ tests and CI (752 measured) | Test suite under `tests/`; `.github/workflows/tests.yml` | `tests/test_readme_claims.py` checks the README count against collection | The exact README count must be re-measured whenever tests are added or removed. |
+| 700+ tests and CI (779 measured) | Test suite under `tests/`; `.github/workflows/tests.yml` | `tests/test_readme_claims.py` checks the README count against collection | The exact README count must be re-measured whenever tests are added or removed. |
 
+| Read-only MCP server exposes pipeline evidence to agent clients | `src/mcp_server.py`: stdio JSON-RPC 2.0, protocol 2025-03-26/2024-11-05, closed set of four read-only tools (`search_past_evaluations` with BM25 weak-evidence refusal, `calibration_caps`, `shadow_report` metadata, `claims_matrix`), strict argument validation, structured errors, no write/send/approve/apply/profile tool | `tests/test_mcp_server.py` protocol, validation, refusal and subprocess stdio end-to-end tests with fictional data | Local stdio only: no network port, not wired into GitHub Actions, and search returns history metadata only when the operator points `JOB_HUNT_HISTORY_DIR` at a private history from a trusted client; in the public release it refuses. |
 | Actionable notification with approval pendencies | `src/notification.py` builds one urgency-ordered payload (decisions, blocked documents with questions, pending approvals with expiry, visible failures); digest e-mail subject/top section carry it; file (private storage, default), console, email and candidate-configured https webhook adapters; metadata-only dispatch trace | `tests/test_notification_evals.py` urgency, adapter-failure and trace tests | No hosted channel is integrated or defaulted; webhook URL and channel selection are private-copy configuration, and delivery to a real inbox/webhook is not claimed from public tests. |
 | Decision and prompt-injection evals are reproducible | `evals/decision/cases.json` (65 fictional cases, simulated model scores), `evals/injection/cases.json` (24 hostile including paraphrases, 16 clean), `agents/decision_eval.py`, `src/injection_guard.py` fencing plus REVIEW cap | Decision 65/65 exact with 0 dangerous APPLY; injection 24/24 flagged, 0/16 false alarms, 0 hostile reaching APPLY at score 100; re-derived in `tests/test_notification_evals.py` | Small labelled fictional sets; deterministic guard (strong patterns plus weak-signal combinations per sentence) can still be evaded by sufficiently novel phrasing; live model scoring quality is not measured by these evals. |
 | Shadow-mode precision harness records prediction versus human decision without sending | `src/shadow_mode.py` joins latest prediction and human label per SHA-256 job hash in the private-storage `shadow` namespace; `agents/shadow_report.py` CLI for the private copy | `tests/test_shadow_mode.py` accuracy, false/missed APPLY, coverage, latest-wins and readiness tests | Harness only: no shadow precision number exists until a private run labels 30+ postings spanning 14+ days; posting text, titles and companies are never stored. |
@@ -51,7 +52,9 @@ and the eval numbers are supported as written, with the limits in the
 table. Source coverage, weekday schedule and notification delivery are
 supported as code plus private-copy setup, not as live public
 operation, and must be worded that way. The test count is re-measured
-in the same pull request that changes it.
+in the same pull request that changes it. Phase 11 added the read-only
+MCP server above and re-measured the suite at 779 tests; no other claim
+changed, and the MCP claim is bounded to local stdio evidence tools.
 
 One market per application: the public claim that the source registry
 covers Switzerland and the UAE stays true for the system, but a CV or
@@ -75,7 +78,10 @@ to verify here):
 > requirement; fixed with a deterministic pre-scan. Candidate facts in
 > CV and cover-letter drafts come only from a verified fact base
 > retrieved per job, unsupported claims block the draft before human
-> review, and external actions require recorded human approval. 700+
+> review, external actions require recorded human approval, and a
+> read-only MCP server exposes the pipeline evidence (past-evaluation
+> search with refusal, calibration caps, claims matrix) to agent
+> clients with no write or send tool. 700+
 > tests and CI.
 
 Recommended CV wording, UAE-only variant (safe for a recruiter to
@@ -94,7 +100,10 @@ verify here):
 > requirement; fixed with a deterministic pre-scan. Candidate facts in
 > CV and cover-letter drafts come only from a verified fact base
 > retrieved per job, unsupported claims block the draft before human
-> review, and external actions require recorded human approval. 700+
+> review, external actions require recorded human approval, and a
+> read-only MCP server exposes the pipeline evidence (past-evaluation
+> search with refusal, calibration caps, claims matrix) to agent
+> clients with no write or send tool. 700+
 > tests and CI.
 
 Recommended cover-letter sentence (names no market, safe in either):
@@ -102,11 +111,13 @@ Recommended cover-letter sentence (names no market, safe in either):
 > My public job-matching pipeline applies the same discipline: LLM
 > agents investigate and score, deterministic rules have the final say,
 > a claim verifier blocks unsupported claims against verified facts,
-> and nothing is sent without recorded human approval.
+> a read-only MCP server exposes that evidence to agent clients, and
+> nothing is sent without recorded human approval.
 
 Do not say: that UAE sources or the weekday trigger are live in this
 public repo, that a submission channel exists behind the approval gate,
 that notification reaches a real inbox or webhook by default, that the
+MCP server is hosted, network-facing or able to write/send/approve, that the
 eval numbers measure live model quality, or a test count above the
 measured suite. Do not name both markets in one application. Older
 wording that only said unsupported claims are

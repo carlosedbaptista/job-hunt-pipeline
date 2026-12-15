@@ -383,6 +383,38 @@ per-class precision/recall and labelling coverage, and only calls itself
 ready for review at 30+ labelled postings spanning 14+ days. Until a
 private run reaches that bar, no shadow precision number is claimed.
 
+## MCP server: read-only evidence for agent clients
+
+[`src/mcp_server.py`](src/mcp_server.py) is a Model Context Protocol
+server on stdio (newline-delimited JSON-RPC 2.0, protocol 2025-03-26 /
+2024-11-05, no new dependency) so an MCP client such as Claude Code or an
+IDE can query the pipeline's own evidence from an agent session. The tool
+set is closed and read-only, annotated as such, with strict argument
+validation (unknown keys and wrong types are rejected, never coerced) and
+structured errors:
+
+- `search_past_evaluations`: BM25 RAG over past evaluations, refusing with
+  `insufficient evidence` below the same evidence floor as the decision
+  agent. History comes from `JOB_HUNT_HISTORY_DIR` (default
+  `data/history`); in this public release there is no corpus, so it
+  refuses instead of inventing.
+- `calibration_caps`: the deterministic score ceilings for a posting text,
+  as a pure function of score, text and caller-declared skills/years/
+  seniority. It reads no candidate profile.
+- `shadow_report`: shadow-mode prediction-versus-human metadata from
+  private storage; counts and labels only.
+- `claims_matrix`: the rows of [`docs/CLAIMS.md`](docs/CLAIMS.md), so a
+  client can check what may be claimed before repeating it.
+
+There is deliberately no tool that writes, sends, approves, applies or
+reads the candidate profile and facts: least privilege is the feature,
+not a missing endpoint. Run it locally with `python3 src/mcp_server.py`
+and point your MCP client at that command. Only run it against a private
+copy's history from a trusted local client, because search results carry
+company, title, score and decision metadata from that history; see
+[`docs/PRIVACY.md`](docs/PRIVACY.md). It is not wired into GitHub Actions
+and opens no network port.
+
 ---
 ## Architecture
 
@@ -418,6 +450,8 @@ Private copy on GitHub Actions (wiring required, see
   |                          git-worktree roots refused
   |-- Kimi resilience        bounded retries, optional fallback Kimi
   |                          model, run budget, attempt trace
+  |-- MCP server (local stdio, read-only evidence tools;
+  |                          not in Actions, no network port)
   |-- Google Drive (OAuth2, drive.file scope)
   '-- Gmail SMTP
 ```
@@ -429,7 +463,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 752, LLM mocked, no network |
+| Tests | 779, LLM mocked, no network |
 
 ---
 
@@ -559,7 +593,7 @@ Read these before you adopt it.
 - **Cost and quotas.** Each run spends LLM tokens and Adzuna quota. See
   *Cost control* above and set the per-run caps.
 - **GitHub Actions only.** There is no hosted version and no UI beyond the
-  generated dashboard. Notification channels beyond e-mail and private
+  generated dashboard and the local read-only MCP server above. Notification channels beyond e-mail and private
   storage are adapters the private copy configures; none is live by default.
 - **Injection guard is deterministic, not a model.** It combines strong
   patterns with weak semantic signal families that flag only in
