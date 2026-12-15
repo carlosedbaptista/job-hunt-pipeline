@@ -24,12 +24,14 @@ The check fails closed: if visibility cannot be read, the run stops too.
 |---|---|---|
 | Postings, scores, evaluation history | Private storage (`PRIVATE_STORAGE_DIR`, outside any checkout); legacy `data/`/`digests/` in a private copy are gitignored and migratable | Anyone with access to that private storage |
 | Shadow-mode records | Private storage `shadow/`; SHA-256 of the job key, decision labels, score and cap codes only, never posting text, titles or companies |
+| Human feedback on evaluations | Private storage `shadow/feedback.jsonl`; SHA-256 job hash, predicted versus human decision, closed-list reason category, score, requirement-verdict counts and cap codes only. Explanation text, company, title and free-text notes are never accepted or stored, so exported eval cases carry no personal or posting content | Anyone with access to that private storage |
 | Approvals and audit trail | Private storage `approvals/` + `audit/`; metadata only (ids, action, transitions, approver, document hash) | Anyone with access to that private storage |
 | Document-gate trace | Private storage `trace/document_gate.jsonl`; metadata only (status, counts, rule codes, supported fact ids, draft/bundle hashes, approval id) | Anyone with access to that private storage |
 | Blocked drafts | Gitignored generated folder `document_gate.json` with questions and violations; the draft text is not stored or delivered and no document is rendered | Anyone with access to the private copy |
 | Applications tracker | Private storage; if kept in the private copy, `tracker/applications.db.enc`, encrypted with `TRACKER_KEY` | Holders of the key |
 | Your profile and facts | GitHub secrets (`CANDIDATE_PROFILE_B64`, `CANDIDATE_FACTS_B64`) | Restored in CI only |
 | Workflow logs | GitHub Actions | Anyone with repo access; public if the repo is public |
+| MCP server (local stdio) | No storage of its own; `search_past_evaluations` reads `JOB_HUNT_HISTORY_DIR`, `shadow_report` reads private-storage `shadow/`, `claims_matrix` reads `docs/CLAIMS.md` | The local MCP client process you launch; results carry history company/title/score/decision metadata, so only point it at a private history from a trusted local client. No write, send, approve or profile tool exists, and no network port is opened |
 | Kimi attempt trace | In-process metadata (model, latency, tokens, cost); no prompt or profile content | Wherever the private run logs it |
 
 ## Third-party data

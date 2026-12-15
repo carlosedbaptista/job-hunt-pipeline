@@ -153,6 +153,28 @@ def format_digest_text(digest, top_jobs):
         if notes:
             lines.append(f"   Note: {'; '.join(notes[:2])}")
 
+        # Structured explanation from the decision agent: why this is (or
+        # is not) interesting, requirement by requirement, with the risk
+        # and the angle. Absent in rules mode and older records.
+        explanation = job_eval.get("explanation")
+        if isinstance(explanation, dict):
+            if explanation.get("summary"):
+                lines.append(f"   Why: {explanation['summary']}")
+            for item in (explanation.get("requirements") or [])[:6]:
+                if isinstance(item, dict):
+                    lines.append(
+                        f"   [{item.get('verdict', '?')}] "
+                        f"{item.get('requirement', '')} -- "
+                        f"{item.get('posting_evidence', '')}")
+            for risk in (explanation.get("risks") or [])[:3]:
+                lines.append(f"   Risk: {risk}")
+            if explanation.get("angle"):
+                lines.append(f"   Angle: {explanation['angle']}")
+        elif job_eval.get("explanation_errors"):
+            lines.append("   Why: explanation invalid, capped at REVIEW ("
+                         + "; ".join(job_eval["explanation_errors"][:2])
+                         + ")")
+
         if url and url != "N/A":
             lines.append(f"   Link: {url[:80]}...")
 
