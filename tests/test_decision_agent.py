@@ -51,7 +51,16 @@ def _record_decision_call(score=88, decision="APPLY",
     return _tool_call("record_decision", json.dumps({
         "score": score, "decision": decision, "rationale": rationale,
         "concerns": concerns or [], "hard_blockers": hard_blockers or [],
-        "language_requirement": language_requirement}), call_id=call_id)
+        "language_requirement": language_requirement,
+        "explanation": {
+            "summary": "LLM agent role matching the candidate shape",
+            "requirements": [{
+                "requirement": "Python LLM workflows", "verdict": "met",
+                "posting_evidence": "Build LLM agent workflows in Python",
+                "candidate_evidence": "Python agent work in profile"}],
+            "risks": ["Seniority stretch"],
+            "angle": "Lead with the public agent pipeline"}}),
+        call_id=call_id)
 
 
 def _inject_clients(monkeypatch, *clients):

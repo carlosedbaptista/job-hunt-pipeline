@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import pricing
 from agent_runtime import Tool, run_agent
 from injection_guard import detect_injection, wrap_untrusted
+from evaluation_explanation import ExplanationError, validate_explanation
 from kimi_client import KimiClient
 from utils import (MIN_DESCRIPTION_CHARS, THRESHOLD_APPLY, THRESHOLD_REVIEW,
                    effective_decision, is_spurious_blocker,
@@ -96,7 +97,13 @@ AGENT_SYSTEM_PROMPT = (
     "for how similar jobs scored before. Use ONLY facts the tools return -- "
     "never invent posting content, requirements, or outcome history. "
     "You MUST finalize by calling record_decision with your score (0-100), "
-    "decision, rationale, concerns, hard_blockers and language_requirement. "
+    "decision, rationale, concerns, hard_blockers, language_requirement and a "
+    "structured explanation: summary, per-requirement verdicts "
+    "(met/partial/missing/unknown) each with posting evidence and, for "
+    "met/partial, candidate evidence from the profile tools, plus risks and "
+    "the application angle (for SKIP, what would have to change). An "
+    "explanation that fails validation caps the job at REVIEW: an "
+    "unauditable recommendation never reaches APPLY. "
     "Ending the conversation without record_decision is a failed evaluation: "
     "the pipeline records an ERROR, never a guess.\n"
     f"Scoring rules: >={THRESHOLD_APPLY} APPLY, {THRESHOLD_REVIEW}-{THRESHOLD_APPLY - 1} "
@@ -234,12 +241,14 @@ def _build_tools(job, holder):
             for score, doc in hits]}
 
     def record_decision(score, decision, rationale, concerns=None,
-                        hard_blockers=None, language_requirement="none"):
+                        hard_blockers=None, language_requirement="none",
+                        explanation=None):
         holder["payload"] = {"score": score, "decision": decision,
                              "rationale": rationale,
                              "concerns": concerns or [],
                              "hard_blockers": hard_blockers or [],
-                             "language_requirement": language_requirement}
+                             "language_requirement": language_requirement,
+                             "explanation": explanation}
         return {"ok": True}
 
     no_args = {"type": "object", "properties": {}}
@@ -287,8 +296,32 @@ def _build_tools(job, holder):
                   "concerns": {"type": "array", "items": {"type": "string"}},
                   "hard_blockers": {"type": "array", "items": {"type": "string"}},
                   "language_requirement": {"type": "string",
-                                           "enum": ["none", "soft", "intermediate", "hard"]}},
-              "required": ["score", "decision", "rationale"]},
+                                           "enum": ["none", "soft", "intermediate", "hard"]},
+                  "explanation": {
+                      "type": "object",
+                      "properties": {
+                          "summary": {"type": "string"},
+                          "requirements": {
+                              "type": "array", "minItems": 1, "maxItems": 12,
+                              "items": {
+                                  "type": "object",
+                                  "properties": {
+                                      "requirement": {"type": "string"},
+                                      "verdict": {"type": "string",
+                                                  "enum": ["met", "partial",
+                                                           "missing",
+                                                           "unknown"]},
+                                      "posting_evidence": {"type": "string"},
+                                      "candidate_evidence": {"type": "string"}},
+                                  "required": ["requirement", "verdict",
+                                               "posting_evidence"]}},
+                          "risks": {"type": "array",
+                                    "items": {"type": "string"},
+                                    "maxItems": 5},
+                          "angle": {"type": "string"}},
+                      "required": ["summary", "requirements", "risks",
+                                   "angle"]}},
+              "required": ["score", "decision", "rationale", "explanation"]},
              record_decision),
     ]
 
@@ -420,6 +453,17 @@ def evaluate_job(job):
     if injection_signals and score >= THRESHOLD_APPLY:
         score = THRESHOLD_APPLY - 1
     score, calibration_caps = je.apply_calibration_caps(score, desc_full)
+    # Structured explanation, validated in code: invalid or missing output
+    # is recorded with its errors and caps the job at REVIEW, the same
+    # fail-closed shape as the injection cap above.
+    explanation = None
+    explanation_errors = []
+    try:
+        explanation = validate_explanation(payload.get("explanation"))
+    except ExplanationError as e:
+        explanation_errors = e.errors
+        if score >= THRESHOLD_APPLY:
+            score = THRESHOLD_APPLY - 1
     agent_decision = str(payload.get("decision") or "").strip().upper()
     agent_rationale = str(payload.get("rationale") or "")
 
@@ -471,6 +515,10 @@ def evaluate_job(job):
             f"Mandatory degree without equivalent route: {degree_gap}")
 
     soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
+    if explanation_errors:
+        soft_concerns.append(
+            "Structured explanation invalid (capped at REVIEW): "
+            + "; ".join(explanation_errors[:3]))
     if injection_signals:
         soft_concerns.append(
             "Prompt injection suspected in posting text ("
@@ -524,6 +572,8 @@ def evaluate_job(job):
         "agent_rationale": agent_rationale,
         "agent_decision": agent_decision,
         "agent_trace": trace,
+        "explanation": explanation,
+        "explanation_errors": explanation_errors,
     }
 
     # Decision is ALWAYS derived locally, never trusted verbatim from the

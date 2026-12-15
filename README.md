@@ -372,6 +372,21 @@ degree stated as "preferred but not required" capped the score, because
 the word required survived the negation; the detector now strips negated
 mandatory phrases before deciding, and the case stays in the eval.
 
+The decision agent's explanation is structured, not a paragraph to trust:
+`record_decision` must carry a summary, per-requirement verdicts
+(met/partial/missing/unknown) with posting evidence and, for met/partial,
+candidate evidence, plus risks and the application angle
+(`src/evaluation_explanation.py`). Validation is strict and in code:
+unknown fields, evidence-free met claims or a missing explanation cap the
+job at REVIEW with the errors recorded, so an unauditable recommendation
+never reaches APPLY. The digest prints the why, the requirement verdicts,
+the risks and the angle. The human's verdict on an evaluation feeds back
+as anonymized metadata only (`agents/shadow_report.py feedback` /
+`export-cases`): predicted versus human, a closed-list reason category,
+score and verdict counts under a SHA-256 job hash, never company, title,
+posting text or a free-text note. Exported disagreements are labelled
+eval cases for the next calibration change.
+
 Shadow mode measures the next thing the fictional evals cannot: whether
 predictions match the human's own decisions over real weeks, without
 sending anything. The private copy records each prediction and, later,
@@ -463,7 +478,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 779, LLM mocked, no network |
+| Tests | 796, LLM mocked, no network |
 
 ---
 
