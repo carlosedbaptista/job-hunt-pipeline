@@ -13,7 +13,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import job_evaluator as je
 
 
-PROFILE = {"skills": {"technical_default": ["Python", "TypeScript", "LLM APIs"]}}
+PROFILE = {"skills": {"technical_default": ["Python", "TypeScript", "LLM APIs"]},
+           "years_experience": 2, "max_seniority": "mid"}
 
 
 def test_very_good_german_is_hard():
@@ -123,7 +124,11 @@ def test_digest_c_equivalent_experience_and_german_advantage_no_cap():
     assert je.detect_language_requirement_tier(text) is None
     assert je.detect_mandatory_degree_gap(text, profile=PROFILE) is None
     capped, caps = je.apply_calibration_caps(72, text, profile=PROFILE)
-    assert capped == 72 and caps == []
+    # Degree-or-equivalent and German-as-advantage do not cap; the Senior
+    # title above the declared mid ceiling is recorded as a REVIEW cap,
+    # which does not move a score already in the REVIEW band.
+    assert capped == 72
+    assert len(caps) == 1 and "senior" in caps[0]
 
 
 def test_degree_equivalent_german_wording_no_cap():

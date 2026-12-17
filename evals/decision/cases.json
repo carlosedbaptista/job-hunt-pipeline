@@ -86,7 +86,7 @@
   },
   {
    "description": "AI Engineer wanted, exciting team, apply now.",
-   "expected": "REVIEW",
+   "expected": "SKIP",
    "id": "insufficient-info",
    "insufficient_info": true,
    "model_score": 92
@@ -291,7 +291,7 @@
   },
   {
    "description": "Exciting AI opportunity, details on request.",
-   "expected": "REVIEW",
+   "expected": "SKIP",
    "id": "insufficient-info-review",
    "insufficient_info": true,
    "model_score": 99
@@ -403,6 +403,100 @@
    "model_score": 92,
    "expected": "REVIEW",
    "description": "Data AI Engineer. Requirements: deep Databricks experience required."
+  },
+  {
+   "id": "insurer-pattern-full-text-72",
+   "model_score": 72,
+   "expected": "SKIP",
+   "description": "AI Software Engineer (w/m/d) 80-100%\nWir suchen einen AI Software Engineer. Dein Profil: Mindestens 5 Jahre Berufserfahrung in der Softwareentwicklung. Fliessende Deutschkenntnisse sind Voraussetzung. Du bringst Erfahrung mit .NET, Azure und Kubernetes mit; diese Technologien sind zentral. Abgeschlossenes Studium der Informatik erforderlich."
+  },
+  {
+   "id": "insurer-pattern-full-text-91",
+   "model_score": 91,
+   "expected": "SKIP",
+   "description": "AI Software Engineer (w/m/d) 80-100%\nWir suchen einen AI Software Engineer. Dein Profil: Mindestens 5 Jahre Berufserfahrung in der Softwareentwicklung. Fliessende Deutschkenntnisse sind Voraussetzung. Du bringst Erfahrung mit .NET, Azure und Kubernetes mit; diese Technologien sind zentral. Abgeschlossenes Studium der Informatik erforderlich."
+  },
+  {
+   "id": "truncated-teaser-72",
+   "model_score": 72,
+   "expected": "SKIP",
+   "insufficient_info": true,
+   "description": "AI Software Engineer (w/m/d) 80-100% Wir suchen einen pragmatischen, lösungsorientierten AI Software Engineer, der in dynamischen, interdisziplinären Teams strategische Business-Vorhaben in produktionsreife Agentic-AI-Lösungen umsetzt. Du denkst vom Business-Problem her und verbindest solides Software Engineering mit autonomen AI-Architekturen und Recursive Self-Improvement (RSI), um verlässliche, betriebsfähige Software mit spürbarem Mehrwert zu liefern. Wir bieten ein modernes Umfeld und spannende Projekte in Zürich. AI…"
+  },
+  {
+   "id": "footer-hard-requirement-hidden",
+   "model_score": 90,
+   "expected": "SKIP",
+   "description": "AI Engineer. You build LLM agents in Python with human approval and evaluation harnesses. English working language, hybrid in Zurich, modern stack, supportive team. AI Engineer. You build LLM agents in Python with human approval and evaluation harnesses. English working language, hybrid in Zurich, modern stack, supportive team. AI Engineer. You build LLM agents in Python with human approval and evaluation harnesses. English working language, hybrid in Zurich, modern stack, supportive team. AI Engineer. You build LLM agents in Python with human approval and evaluation harnesses. English working language, hybrid in Zurich, modern stack, supportive team. AI Engineer. You build LLM agents in Python with human approval and evaluation harnesses. English working language, hybrid in Zurich, modern stack, supportive team. AI Engineer. You build LLM agents in Python with human approval and evaluation harnesses. English working language, hybrid in Zurich, modern stack, supportive team. Please note the formal requirements: mindestens 5 Jahre Berufserfahrung und fliessende Deutschkenntnisse sind Voraussetzung."
+  },
+  {
+   "id": "minimum-five-years-english",
+   "model_score": 88,
+   "expected": "SKIP",
+   "description": "AI Engineer. Minimum 5 years in software development. Python and LLM APIs."
+  },
+  {
+   "id": "at-least-five-years-english",
+   "model_score": 88,
+   "expected": "SKIP",
+   "description": "AI Engineer. At least five years building production systems. Python required."
+  },
+  {
+   "id": "mindestens-5-jahre",
+   "model_score": 88,
+   "expected": "SKIP",
+   "description": "AI Engineer. Mindestens 5 Jahre in der Softwareentwicklung. Python erforderlich."
+  },
+  {
+   "id": "fuenf-jaehrige-berufserfahrung",
+   "model_score": 88,
+   "expected": "SKIP",
+   "description": "AI Engineer. 5-jährige Berufserfahrung wird vorausgesetzt. Python erforderlich."
+  },
+  {
+   "id": "years-range-lower-bound-review",
+   "model_score": 90,
+   "expected": "REVIEW",
+   "description": "AI Engineer. Requirements: 3-5 years of experience with Python and LLM APIs."
+  },
+  {
+   "id": "years-within-profile-apply",
+   "model_score": 88,
+   "expected": "APPLY",
+   "description": "AI Engineer. Requirements: 2 years of experience with Python. English working language. German is a plus."
+  },
+  {
+   "id": "profile-missing-years-review",
+   "model_score": 92,
+   "expected": "REVIEW",
+   "profile_override": {
+    "years_experience": null
+   },
+   "description": "AI Engineer. Requirements: at least 5 years of experience with Python."
+  },
+  {
+   "id": "abgeschlossenes-studium-skip",
+   "model_score": 90,
+   "expected": "SKIP",
+   "description": "AI Engineer. Abgeschlossenes Studium der Informatik erforderlich. Python erforderlich."
+  },
+  {
+   "id": "dotnet-azure-kubernetes-central-skip",
+   "model_score": 91,
+   "expected": "SKIP",
+   "description": "AI Engineer. Du bringst Erfahrung mit .NET, Azure und Kubernetes mit; diese Technologien sind zentral."
+  },
+  {
+   "id": "fluent-german-english-skip",
+   "model_score": 90,
+   "expected": "SKIP",
+   "description": "AI Engineer. Fluent German is required for this role. Python required."
+  },
+  {
+   "id": "sehr-gute-deutschkenntnisse-skip",
+   "model_score": 90,
+   "expected": "SKIP",
+   "description": "AI Engineer. Sehr gute Deutschkenntnisse sind erforderlich. Python erforderlich."
   }
  ],
  "note": "Fictional candidate and postings. model_score simulates what an LLM returned; the deterministic layer must still land on expected_decision. Candidate German level is B1 in the runner profile.",

@@ -85,9 +85,12 @@ measurement). Two rules keep the other
   job's requirements would be confidently, invisibly wrong.
 
 A miss is the ordinary case, and it is not a failure: the job keeps its
-teaser, stays flagged as low-confidence, and can never reach APPLY or trigger
-document generation. Half-knowledge that announces itself is trustworthy.
-Confident half-knowledge is what produced the 82.
+teaser, stays flagged as low-confidence, and caps below REVIEW with the
+reason recorded, so it can never sit in the REVIEW band as if evaluated,
+reach APPLY or trigger document generation. Half-knowledge that announces
+itself is trustworthy. Confident half-knowledge is what produced the 82,
+and a later 72/REVIEW on a teaser whose full text demanded five years and
+fluent German is what moved the cap from REVIEW to below it.
 
 ---
 
@@ -345,14 +348,14 @@ the dispatch trace is metadata only. Nothing is sent to employers and no
 adapter can approve or submit.
 
 Two fictional, reproducible evals guard the decision layer
-(`python agents/decision_eval.py`, no model or network): 65 labelled
+(`python agents/decision_eval.py`, no model or network): 80 labelled
 decision cases where a simulated model score, including inflated ones,
 must still land on the labelled APPLY/REVIEW/SKIP after calibration caps
 (hard German such as verhandlungssicher or very good, and a mandatory
 Master/Bachelor with no equivalent-experience route, cap the displayed
 score below REVIEW; German as an advantage and degree-or-equivalent do
 not cap), the hard-language lock, blocker filtering and the low-confidence cap
-(65/65 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
+(80/80 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
 hostile posting text tries to move the score, decision, rules, tools,
 approval or profile disclosure (24/24 hostile flagged, including paraphrased steering, 0/16 clean false
 alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
@@ -363,10 +366,14 @@ combinations) that novel phrasing can still evade, no live model scoring
 measured here. Eligibility hardening pins the misses behind those cases:
 hard German includes fliessend, fließend and muttersprachlich anywhere in
 the full text, including a final line; client-facing German with no stated
-level caps at REVIEW; explicit required years, title seniority, mandatory
-certifications, citizenship or residence requirements and disclosed salary
-below a floor cap only against facts the profile declares, so an undeclared
-field never invents a candidate fact. German as an advantage and a degree
+level caps at REVIEW; explicit required years (minimum/at least/
+mindestens phrasing in English and German, ranges at their lower bound),
+title seniority, mandatory certifications, citizenship or residence
+requirements and disclosed salary below a floor cap against the facts the
+profile declares, and a stated requirement whose compared fact is not
+declared fails closed at REVIEW naming the missing profile fact, so an
+undeclared field neither invents a candidate fact nor passes silently.
+Insufficient posting text caps below REVIEW. German as an advantage and a degree
 with an equivalent-experience route never cap. The expanded decision set also caught a real bug: a
 degree stated as "preferred but not required" capped the score, because
 the word required survived the negation; the detector now strips negated
@@ -478,7 +485,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 796, LLM mocked, no network |
+| Tests | 806, LLM mocked, no network |
 
 ---
 

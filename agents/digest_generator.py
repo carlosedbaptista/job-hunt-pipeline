@@ -81,8 +81,9 @@ def generate_digest(max_jobs=5):
         "evaluation_errors": api_errors,
         "not_evaluated_no_text": no_text,
         # Jobs whose posting text was too thin to judge (an e-mail alert card
-        # carries a title and nothing else). utils.effective_decision caps
-        # them at REVIEW, so tracking this ratio over time is how you see
+        # carries a title and nothing else, or a truncated teaser).
+        # Calibration caps them below REVIEW, so tracking this ratio over
+        # time is how you see
         # whether agents/description_enricher.py is actually finding matches.
         "scored_title_only": sum(1 for e in scored if e.get("insufficient_info")),
         "top_jobs": top_jobs,
@@ -106,7 +107,7 @@ def format_digest_text(digest, top_jobs):
                      f"-- not scored, no API call spent")
     if digest.get("scored_title_only"):
         lines.append(f"   Of these, {digest['scored_title_only']} had no posting text "
-                     f"(scored on the title alone, capped at REVIEW)")
+                     f"(insufficient posting text, capped below REVIEW)")
     lines.append("")
     lines.append("TOP JOBS (sorted by fit score):")
     lines.append("-" * 70)

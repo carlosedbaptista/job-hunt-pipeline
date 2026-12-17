@@ -38,14 +38,24 @@ def decide(case, profile):
     signals = detect_injection(desc)
     if signals and score is not None and score >= THRESHOLD_APPLY:
         score = THRESHOLD_APPLY - 1
-    score, caps = je.apply_calibration_caps(score, desc, profile=profile)
+    # A case may override profile fields (null removes the field) to pin
+    # the fail-closed "profile fact missing" caps.
+    case_profile = dict(profile)
+    for key, value in (case.get("profile_override") or {}).items():
+        if value is None:
+            case_profile.pop(key, None)
+        else:
+            case_profile[key] = value
+    score, caps = je.apply_calibration_caps(
+        score, desc, profile=case_profile,
+        insufficient_info=bool(case.get("insufficient_info")))
     blockers = [b for b in (case.get("hard_blockers") or [])
                 if not is_spurious_blocker(b)]
     tier = je.detect_language_requirement_tier(desc)
     if tier == "hard" and not blockers:
         blockers = [je.detect_hard_language_requirement(desc)
                     or "Hard language requirement"]
-    degree_gap = je.detect_mandatory_degree_gap(desc, profile=profile)
+    degree_gap = je.detect_mandatory_degree_gap(desc, profile=case_profile)
     if degree_gap:
         blockers.append(f"Mandatory degree without equivalent route: {degree_gap}")
     record = {

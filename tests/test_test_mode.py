@@ -107,7 +107,7 @@ class TestBudgetPriority:
     """The cost cap slices the first n, so the ORDER decides what gets scored.
 
     Sources arrive e-mail-first, and an alert card carries no description at
-    all: it can only produce a title-based score, capped at REVIEW by
+    all: it can only produce a title-based score, capped below REVIEW by
     insufficient_info. An Adzuna teaser can be expanded to the full posting.
     Spending the budget on the former first is backwards.
     """

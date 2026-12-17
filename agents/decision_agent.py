@@ -150,7 +150,7 @@ AGENT_SYSTEM_PROMPT = (
     "thin text -- if get_posting_text reports truncated=true (or very few "
     "characters), the requirements section was never seen, so keep the score "
     "conservative and say in concerns that the requirements were not visible; "
-    "the pipeline caps such jobs at REVIEW. A hard language requirement is "
+    "the pipeline caps such jobs below REVIEW. A hard language requirement is "
     "disqualifying: it belongs in hard_blockers with a score below the SKIP "
     "threshold, no matter how perfect the rest of the match. And a 'blocker' "
     "that says there is NO blocker ('None -- English is the working language') "
@@ -452,7 +452,16 @@ def evaluate_job(job):
     injection_signals = detect_injection(desc_full)
     if injection_signals and score >= THRESHOLD_APPLY:
         score = THRESHOLD_APPLY - 1
-    score, calibration_caps = je.apply_calibration_caps(score, desc_full)
+    # Too short to judge, OR long enough to look complete while actually
+    # being a cut-off teaser -- identical definition to the evaluator.
+    # Computed before the caps: insufficient evidence caps below REVIEW.
+    insufficient_info = (len(desc_full.strip()) < MIN_DESCRIPTION_CHARS
+                         or is_truncated_description(desc_full))
+    # Title first: seniority and central-stack detectors read the title
+    # line, and a description that does not repeat it must not hide the
+    # role level from the caps.
+    score, calibration_caps = je.apply_calibration_caps(
+        score, f"{title}\n{desc_full}", insufficient_info=insufficient_info)
     # Structured explanation, validated in code: invalid or missing output
     # is recorded with its errors and caps the job at REVIEW, the same
     # fail-closed shape as the injection cap above.
@@ -481,11 +490,6 @@ def evaluate_job(job):
         model_blockers = [model_blockers]
     real_blockers = [b for b in (str(x).strip() for x in model_blockers)
                      if b and not is_spurious_blocker(b)]
-
-    # Too short to judge, OR long enough to look complete while actually
-    # being a cut-off teaser -- identical definition to the evaluator.
-    insufficient_info = (len(desc_full.strip()) < MIN_DESCRIPTION_CHARS
-                         or is_truncated_description(desc_full))
 
     # Defence in depth, deterministic over the FULL text: a hard language
     # requirement the agent missed (or chose to ignore) still locks the job.
@@ -659,7 +663,7 @@ def _agent_main():
           f"SKIP: {len(skip)} | ERROR: {len(errors)}")
     if blind:
         print(f"Scored on partial text (short or truncated): {len(blind)}/{len(evaluations)} "
-              f"-- these are capped at REVIEW by design.")
+              f"-- these are capped below REVIEW by design.")
     print(f"{'=' * 50}")
     with open("digests/job_evaluations_latest.json", "w", encoding="utf-8") as f:
         json.dump(evaluations, f, ensure_ascii=False, indent=2)

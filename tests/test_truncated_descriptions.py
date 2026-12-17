@@ -23,8 +23,10 @@ gap. The model was never the problem. It was handed 12% of the posting.
 
 MIN_DESCRIPTION_CHARS=200 did not catch it: 500 characters looks like a real
 description. So truncation is now its own signal, it feeds insufficient_info,
-and insufficient_info caps the decision at REVIEW -- which also means no CV
-or cover letter is ever generated off a teaser again.
+and insufficient_info caps the score below REVIEW (SKIP, reason recorded):
+a teaser in the REVIEW band claims an evaluation that never happened, as a
+72/REVIEW teaser whose full text demanded five years and fluent German
+proved again. No CV or cover letter is ever generated off a teaser.
 """
 import pytest
 
@@ -72,18 +74,19 @@ class TestDetection:
 # ─── 2. What it costs the job ────────────────────────────────────────────────
 
 class TestDecisionCap:
-    def test_a_truncated_apply_becomes_review(self):
-        """The exact Avaloq shape: a high score off a teaser must not be APPLY,
-        and must therefore never trigger CV/CL generation."""
-        assert effective_decision({"score": 92, "insufficient_info": True}) == "REVIEW"
+    def test_a_truncated_apply_becomes_skip(self):
+        """The exact Avaloq shape: a high score off a teaser must not be
+        APPLY or REVIEW, and must never trigger CV/CL generation."""
+        assert effective_decision({"score": 92, "insufficient_info": True}) == "SKIP"
+        assert effective_decision({"score": 72, "insufficient_info": True}) == "SKIP"
 
     def test_a_complete_apply_stays_apply(self):
         assert effective_decision({"score": 92, "insufficient_info": False}) == "APPLY"
 
-    def test_review_and_skip_are_untouched(self):
-        """The cap only removes automatic APPLY. It must not push a job down
-        into SKIP, which would hide it from the candidate entirely."""
-        assert effective_decision({"score": 75, "insufficient_info": True}) == "REVIEW"
+    def test_review_band_is_not_untouched(self):
+        """The lead stays visible in the digest with its cap reason; what
+        it cannot do is sit in the REVIEW band as if evaluated."""
+        assert effective_decision({"score": 75, "insufficient_info": True}) == "SKIP"
         assert effective_decision({"score": 40, "insufficient_info": True}) == "SKIP"
 
     def test_a_hard_blocker_still_wins(self):

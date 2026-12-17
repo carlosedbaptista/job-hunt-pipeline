@@ -6,7 +6,7 @@ protects what the brain is fed. Every case below reproduces something found
 in the committed data (data/history/, data/raw_jobs/) on 2026-08-21:
 
   * 169 of the first 190 evaluations were `insufficient_info` -- scored from
-    the job title alone, and therefore capped at REVIEW by design. Only
+    the job title alone, and therefore capped below REVIEW by design. Only
     Adzuna, the one source that ships a description, ever produced an APPLY.
   * 36 of the 187 distinct titles were the short/long pair of ONE job-alert
     card, so the same posting was evaluated twice and the clean variant
@@ -278,7 +278,7 @@ class TestRescoreHistory:
         assert record["language_gap_intermediate"] is True
 
     def test_enriched_record_stops_being_blind(self):
-        """A job scored title-only and capped at REVIEW is uncapped once a
+        """A job scored title-only and capped below REVIEW is uncapped once a
         real description is attached."""
         record = self._record(score=85, decision="REVIEW", insufficient_info=True)
         changed, before, after = rescore_history.redecide(record, detect_language_requirement_tier)

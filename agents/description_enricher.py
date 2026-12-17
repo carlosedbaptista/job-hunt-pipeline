@@ -10,8 +10,7 @@ tracking URL, and nothing else. There is no description in the e-mail at all.
 
 The consequence is measurable in `data/history/`: 169 of the first 190
 evaluations carry `insufficient_info: true`, i.e. Kimi scored them from the
-job title alone, and `utils.effective_decision` (correctly) caps such a job at
-REVIEW forever. Only Adzuna-sourced jobs -- the ones that do ship a
+job title alone, and calibration caps such a job below REVIEW. Only Adzuna-sourced jobs -- the ones that do ship a
 description -- ever produced an APPLY.
 
 This step closes that gap without scraping anything: for each job with no
@@ -170,8 +169,8 @@ def resolve_full_texts(jobs, budget=None, resolver=resolve_posting):
     employer's ATS. Returns (replaced, attempted).
 
     A miss is the common case and is not a failure: the job keeps its teaser
-    and stays flagged insufficient_info, so it can be seen but never
-    auto-APPLYed."""
+    and stays flagged insufficient_info, capped below REVIEW with the
+    reason recorded, so it can be seen but never presented as evaluated."""
     budget = RESOLVE_MAX_JOBS if budget is None else budget
     attempted = replaced = 0
     for job in jobs:
@@ -251,7 +250,7 @@ def main():
             replaced, attempted = resolve_full_texts(jobs)
             print(f"  Recovered the full posting for {replaced}/{attempted} from the "
                   f"employers' own job boards. The rest keep the teaser and stay "
-                  f"capped at REVIEW.")
+                  f"capped below REVIEW.")
             if replaced:
                 save_json(JOBS_FILE, jobs)
         except Exception as e:

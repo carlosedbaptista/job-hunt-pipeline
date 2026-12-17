@@ -100,9 +100,11 @@ class TestEffectiveDecision:
         ev = {"score": 98, "hard_blockers": ["None -- English working language explicitly stated, no German requirement"]}
         assert effective_decision(ev) == "APPLY"
 
-    def test_insufficient_info_caps_at_review(self):
-        ev = {"score": 95, "hard_blockers": [], "insufficient_info": True}
-        assert effective_decision(ev) == "REVIEW"
+    def test_insufficient_info_caps_below_review(self):
+        # A teaser score in the REVIEW band claims an evaluation that
+        # never happened: requirements were never seen.
+        ev = {"score": 72, "hard_blockers": [], "insufficient_info": True}
+        assert effective_decision(ev) == "SKIP"
 
     def test_intermediate_language_gap_caps_at_review(self):
         """2026-08-17 product decision: working proficiency / B2 required is
@@ -321,8 +323,8 @@ class TestEvaluateJobRobustness:
 
     def test_a_truncated_teaser_is_still_scored_but_capped(self):
         """500 characters of real posting carry real signal, unlike an empty
-        card. They are scored, and capped at REVIEW because the requirements
-        section never survives the cut."""
+        card. They are scored, and capped below REVIEW because the
+        requirements section never survives the cut."""
         # Exactly 500 characters, cut mid-word: what the job board actually
         # returns for every posting it has ever served.
         teaser = ("We are seeking a highly skilled AI engineer to join our "
@@ -336,10 +338,10 @@ class TestEvaluateJobRobustness:
         # decision left "85, REVIEW" on the dashboard with no explanation a
         # reader could reach -- and the Avaloq posting showed what a teaser
         # score is worth: 82 on the teaser, 58 on the full text.
-        from utils import THRESHOLD_APPLY
-        assert ev["score"] == THRESHOLD_APPLY - 1
+        from utils import THRESHOLD_REVIEW
+        assert ev["score"] == THRESHOLD_REVIEW - 1
         assert ev["insufficient_info"] is True
-        assert ev["decision"] == "REVIEW"
+        assert ev["decision"] == "SKIP"
         assert ev["materials_needed"] == []
 
     def test_a_score_in_the_apply_band_always_means_apply(self):
