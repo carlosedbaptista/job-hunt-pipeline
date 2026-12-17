@@ -5,7 +5,8 @@ REVIEW band because fliessend/fließend/muttersprachlich were missing from
 the hard level list. These tests pin every variant, the no-cap cases
 (advantage wording, equivalent-experience route) and the profile-compared
 detectors (years, seniority, certification, citizenship, salary), which
-only cap when the profile declares the compared fact.
+cap against the profile-declared fact, and fail closed at REVIEW with a
+"profile fact missing" reason when that fact is not declared.
 """
 import os
 import sys
@@ -99,12 +100,15 @@ def test_required_years_gap():
     assert score == je.THRESHOLD_REVIEW - 1
     score, _ = capped(90, "Requirements: 3+ years of experience with Python.")
     assert score == je.THRESHOLD_APPLY - 1
-    # Vague wording and undeclared profile years never cap.
+    # Vague wording never caps: only a stated number is evidence.
     score, caps = capped(90, "Several years of experience welcome.")
     assert score == 90 and caps == []
+    # Undeclared profile years fail closed at REVIEW with the reason
+    # recorded, instead of passing silently.
     score, caps = capped(90, "At least 8 years of experience required.",
                          profile={"skills": {}})
-    assert score == 90 and caps == []
+    assert score == je.THRESHOLD_APPLY - 1
+    assert any("profile fact missing: years_experience" in c for c in caps)
 
 
 def test_seniority_title_gap():
@@ -137,10 +141,12 @@ def test_citizenship_and_residence_gap():
     assert score == je.THRESHOLD_REVIEW - 1
     score, _ = capped(90, "You must be based in Germany for this role.")
     assert score == je.THRESHOLD_REVIEW - 1
-    # Undeclared profile facts never guess.
+    # Undeclared profile facts never guess, and never pass silently:
+    # fail closed at REVIEW with the missing fact named.
     score, caps = capped(90, "Swiss citizenship required.",
                          profile={"skills": {}})
-    assert score == 90 and caps == []
+    assert score == je.THRESHOLD_APPLY - 1
+    assert any("profile fact missing: citizenships" in c for c in caps)
 
 
 def test_salary_below_floor():

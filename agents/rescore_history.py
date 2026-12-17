@@ -351,7 +351,7 @@ def full_pass(limit: int, apply_changes: bool, before=None, decisions=None):
         # time and changes nothing that matters: every Adzuna description ever
         # stored was truncated, so the requirements the score should turn on
         # were never in the record. Costs no API quota, only time, and a miss
-        # is fine -- the job keeps its teaser and stays capped at REVIEW.
+        # is fine -- the job keeps its teaser and stays capped below REVIEW.
         text = str(job.get("description") or "")
         if is_truncated_description(text) or len(text.strip()) < MIN_DESCRIPTION_CHARS:
             try:

@@ -58,7 +58,7 @@ class TestTheGateStillGuardsAutomation:
         assert client.calls == 0
 
     def test_a_high_score_on_a_teaser_is_still_refused(self, tmp_path):
-        """insufficient_info caps APPLY at REVIEW: no CV off 500 characters."""
+        """insufficient_info caps below REVIEW: no CV off 500 characters."""
         client = StubClient()
         ev = evaluation(88, insufficient_info=True)
         assert dg.generate_docs_for_job(

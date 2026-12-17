@@ -11,8 +11,10 @@ THRESHOLD_APPLY = int(os.environ.get("THRESHOLD_APPLY", "80"))
 THRESHOLD_REVIEW = int(os.environ.get("THRESHOLD_REVIEW", "70"))
 
 # Below this much real posting text there is not enough signal for a
-# confident evaluation: the evaluator marks such a job `insufficient_info`
-# and effective_decision() caps it at REVIEW. It lives here (not only in
+# confident evaluation: the evaluator marks such a job `insufficient_info`,
+# calibration caps its score below REVIEW and effective_decision() returns
+# SKIP, because the requirements that disqualify were never seen. It lives
+# here (not only in
 # job_evaluator) because agents/description_enricher.py uses the same
 # definition of "no usable description" to decide what to look up, and the
 # two must never drift apart.
@@ -37,9 +39,11 @@ def is_truncated_description(text) -> bool:
     real description and is not one.
 
     So a truncated description counts as insufficient information, which caps
-    the decision at REVIEW. The system cannot see the requirements, so it must
-    not claim the job is a match -- it hands the judgement to the candidate
-    instead, and never auto-generates a CV for it.
+    the score below REVIEW (SKIP) with the reason recorded. The system cannot
+    see the requirements, so it must not present the job as an evaluated
+    REVIEW match -- a 72/REVIEW on a teaser whose full text demands five
+    years and fluent German is exactly the hole this closes. The lead stays
+    visible in the digest with its cap reason; it never auto-generates a CV.
     """
     t = str(text or "").rstrip()
     if len(t) < 400:
@@ -171,13 +175,18 @@ def effective_decision(ev) -> str:
         return "ERROR"
     if has_hard_blocker(ev):
         return "SKIP"
+    # Insufficient evidence is not a REVIEW: the requirements section was
+    # never seen, so any disqualifier in it is invisible. Presenting such a
+    # job in the REVIEW band claims an evaluation that never happened.
+    # SKIP with the recorded cap reason keeps the lead visible and honest.
+    if ev.get("insufficient_info"):
+        return "SKIP"
     decision = decision_from_score(score)
-    # Low-confidence caps: never auto-APPLY (nor auto-generate CV/CL) on a
-    # bare title, and never on an intermediate language gap (working
-    # proficiency / B2 required is above the candidate's B1 but below
-    # fluent -- his call, case by case; 2026-08-17 product decision).
-    if decision == "APPLY" and (ev.get("insufficient_info")
-                                or ev.get("language_gap_intermediate")
+    # Low-confidence caps: never auto-APPLY (nor auto-generate CV/CL) on an
+    # intermediate language gap (working proficiency / B2 required is above
+    # the candidate's B1 but below fluent -- his call, case by case;
+    # 2026-08-17 product decision).
+    if decision == "APPLY" and (ev.get("language_gap_intermediate")
                                 or ev.get("prompt_injection_suspected")):
         # A hostile posting trying to instruct the scorer never earns
         # automatic APPLY/document generation; the human decides.

@@ -32,8 +32,9 @@ MAX_EVALUATIONS_PER_RUN = max_evaluations_per_run()
 DESCRIPTION_WINDOW = 4000
 
 # Below this much real posting text there is not enough signal for a
-# confident evaluation -- evaluate_job caps such jobs at REVIEW so a bare
-# title never earns automatic APPLY / CV-CL generation (the model otherwise
+# confident evaluation -- evaluate_job caps such jobs below REVIEW (SKIP,
+# reason recorded) so a bare title or teaser never earns a REVIEW band
+# score, automatic APPLY or CV-CL generation (the model otherwise
 # fabricates confidence: a title-only "AI Engineer" posting scored 78 with
 # "Technical fit: Strong" in the 2026-08-17 audit). Defined in src/utils.py
 # and re-exported here: agents/description_enricher.py shares it.
@@ -309,14 +310,27 @@ _MANDATORY_LANGUAGE_RE = re.compile(
     re.IGNORECASE)
 
 
+def _sentence_bounds(text, match):
+    """(start, end) of the sentence containing `match`.
+
+    A dot only ends a sentence when followed by whitespace or the end of
+    the text: the dot in ".NET" (or "5.0", "e.g.") once split
+    "Erfahrung mit .NET, Azure und Kubernetes" in half, so the mandatory
+    context sat in the previous fragment and Kubernetes never capped.
+    """
+    start = 0
+    for m in re.finditer(r"[.!?](?=\s|$)|[\n;]", text[:match.start()]):
+        start = m.end()
+    end = len(text)
+    m = re.search(r"[.!?](?=\s|$)|[\n;]", text[match.end():])
+    if m:
+        end = match.end() + m.start()
+    return start, end
+
+
 def _clause_around(text, match):
-    start = max(text.rfind(".", 0, match.start()),
-                text.rfind("\n", 0, match.start()),
-                text.rfind(";", 0, match.start())) + 1
-    ends = [i for i in (text.find(".", match.end()),
-                        text.find("\n", match.end()),
-                        text.find(";", match.end())) if i != -1]
-    return text[start:min(ends) if ends else len(text)]
+    start, end = _sentence_bounds(text, match)
+    return text[start:end]
 
 
 def _language_match_is_optional(text, match):
@@ -324,12 +338,9 @@ def _language_match_is_optional(text, match):
     states a hard requirement ('fluent German required, English a plus'
     is split by the comma; 'very good German is an advantage' is not)."""
     clause = _clause_around(text, match)
-    rel = match.start() - (len(text[:match.start()]) - len(clause.lstrip()))         if False else None
     # Clause-level check with comma sub-clauses: only the sub-clause that
     # contains the language match decides.
-    start = max(text.rfind(".", 0, match.start()),
-                text.rfind("\n", 0, match.start()),
-                text.rfind(";", 0, match.start())) + 1
+    start, _end = _sentence_bounds(text, match)
     rel = match.start() - start
     sub_start = max(clause.rfind(",", 0, rel), clause.rfind(";", 0, rel)) + 1
     sub_ends = [i for i in (clause.find(",", rel), clause.find(";", rel))
@@ -392,6 +403,9 @@ _DEGREE_RE = re.compile(
     r"|\b(?:masterabschluss|bachelorabschluss|masterstudium|"
     r"bachelorstudium|hochschulabschluss|universit[aä]tsabschluss|"
     r"hochschulstudium|universit[aä]tsstudium|doktorat|ph\.?d\.?)\b"
+    r"|\babgeschlossen\w*\s+(?:hochschul|universit[aä]ts)?studium\b"
+    r"|\b(?:master|bachelor)(?:'s|s)?\s+(?:in|of)\b[^.\n]{0,60}"
+    r"\b(?:required|mandatory|essential|erforderlich|voraussetzung)\b"
     r"|\b(?:university|college) degree\b"
     r"|\bdegree in [a-z][a-z ]{2,40}?\b(?=[^.\\n]{0,40}\b(?:required|"
     r"mandatory|essential)\b)"
@@ -496,6 +510,9 @@ _SPECIALIST_STACKS = {
     "Vue": r"\bvue(?:\.js)?\b",
     "React": r"\breact(?:\.js)?\b",
     "embedded C": r"embedded\s+c\b|firmware",
+    "Microsoft Azure": r"\bazure\b",
+    "AWS": r"\baws\b|amazon\s+web\s+services",
+    "Google Cloud": r"\bgcp\b|google\s+cloud",
     "Databricks": r"databricks",
     "Snowflake": r"snowflake",
     "Dynamics 365": r"dynamics\s*365|dynamics\s+(?:crm|erp|fo|bc)\b",
@@ -558,11 +575,8 @@ def _mention_is_mandatory(text, match) -> bool:
     """Mandatory context in the mention's sentence, a requirements
     heading just above it, or a stack-named job title. An optional
     marker in the same sentence wins over generic requirement words."""
-    start = max(text.rfind(".", 0, match.start()),
-                text.rfind("\n", 0, match.start())) + 1
-    ends = [i for i in (text.find(".", match.end()),
-                        text.find("\n", match.end())) if i != -1]
-    sentence = text[start:min(ends) if ends else len(text)]
+    start, end = _sentence_bounds(text, match)
+    sentence = text[start:end]
     # Optional marker counts only in the mention's own clause, so
     # "Kubernetes required, Python a plus" still caps on Kubernetes.
     rel = match.start() - start
@@ -607,8 +621,10 @@ def detect_central_stack_gap(full_description: str, profile=None) -> list:
 # miss exists for explicit years, seniority titles, mandatory
 # certifications, citizenship/residence requirements and disclosed salary
 # below a floor. Every detector below is deterministic, scans the FULL
-# text, and only caps when the profile actually declares the fact it is
-# compared against: no profile field, no cap, no invented candidate data.
+# text. A detector compares against the profile fact it needs; when that
+# fact is not declared, apply_calibration_caps fails closed at REVIEW with
+# a "profile fact missing" reason instead of passing silently. No candidate
+# data is ever invented either way.
 _CLIENT_LANGUAGE_RE = re.compile(
     r"(?:client|customer|kunden\w*|beratung|workshops?|meetings?|"
     r"stakeholder\w*)[^.\n]{0,60}\b(?:in|auf)\s+(?:german|deutsch)\b"
@@ -620,14 +636,29 @@ _NUMBER_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
                  "ein": 1, "eine": 1, "zwei": 2, "drei": 3, "vier": 4,
                  "fünf": 5, "fuenf": 5, "sechs": 6, "sieben": 7,
                  "acht": 8, "neun": 9, "zehn": 10}
+_NUM = r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")"
+# Requirement-shaped years mentions only. An explicit minimum ("minimum
+# 5 years", "mindestens 5 Jahre", "at least five years") counts even when
+# the word experience never appears nearby; "5+ years" counts; a plain
+# number counts only next to experience/erfahrung. A range ("3-5 years of
+# experience") requires its LOWER bound, never the upper one.
+_YEARS_RANGE_RE = re.compile(
+    _NUM + r"\s*(?:[-–]|to|bis)\s*(?:\d{1,2}|" + "|".join(_NUMBER_WORDS) +
+    r")\s*(?:years?|jahre?n?)\b[^.\n]{0,40}?"
+    r"\b(?:experience|erfahrung|berufserfahrung|praxiserfahrung)\b",
+    re.IGNORECASE)
 _YEARS_RE = re.compile(
-    r"(?:at least|minimum(?: of)?|mindestens|mind\.?|min\.?)?\s*"
-    r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")\s*\+?\s*"
-    r"(?:years?|jahre?n?)\b[^.\n]{0,40}?"
+    r"(?:at least|minimum(?: of)?|mindestens|mind\.?|min\.?)\s*" + _NUM +
+    r"\s*(?:years?|jahre?n?|jährig\w*)\b"
+    r"|" + _NUM + r"\s*\+\s*(?:years?|jahre?n?)\b"
+    r"|" + _NUM + r"\s*(?:years?|jahre?n?)\b[^.\n]{0,40}?"
     r"\b(?:experience|erfahrung|berufserfahrung|praxiserfahrung)\b"
-    r"|(?:experience|erfahrung)[^.\n]{0,30}?"
-    r"(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")\s*\+?\s*"
-    r"(?:years?|jahre?n?)\b", re.IGNORECASE)
+    r"|(?:experience|erfahrung)[^.\n]{0,30}?" + _NUM +
+    r"\s*(?:years?|jahre?n?)\b"
+    r"|" + _NUM + r"\s*[- ]?jährig\w*\s+"
+    r"(?:berufs|praxis)?erfahrung\b"
+    r"|" + _NUM + r"\s*years?['’]\s+experience\b",
+    re.IGNORECASE)
 
 
 def _profile_number(profile, key):
@@ -636,18 +667,35 @@ def _profile_number(profile, key):
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
+def _years_value(raw):
+    raw = (raw or "").lower()
+    return int(raw) if raw.isdigit() else _NUMBER_WORDS.get(raw, 0)
+
+
+def detect_required_years(full_description: str) -> int:
+    """The explicit years requirement stated in the posting, 0 when none
+    is stated. Vague 'several years' is not evidence and returns 0."""
+    text = full_description or ""
+    required = 0
+    range_spans = []
+    for m in _YEARS_RANGE_RE.finditer(text):
+        range_spans.append(m.span())
+        required = max(required, _years_value(m.group(1)))
+    for m in _YEARS_RE.finditer(text):
+        if any(start <= m.start() < end for start, end in range_spans):
+            continue
+        raw = next((g for g in m.groups() if g), "")
+        required = max(required, _years_value(raw))
+    return required
+
+
 def detect_required_years_gap(full_description: str, profile=None):
     """(required_years, owned_years) when an explicit years requirement
-    exceeds the profile's declared experience; None otherwise. Vague
-    'several years' never caps: only a stated number is evidence."""
+    exceeds the profile's declared experience; None otherwise."""
     owned = _profile_number(profile, "years_experience")
     if owned is None:
         return None
-    required = 0
-    for m in _YEARS_RE.finditer(full_description or ""):
-        raw = (m.group(1) or m.group(2) or "").lower()
-        years = int(raw) if raw.isdigit() else _NUMBER_WORDS.get(raw, 0)
-        required = max(required, years)
+    required = detect_required_years(full_description)
     return (required, owned) if required > owned else None
 
 
@@ -658,21 +706,27 @@ _SENIORITY_TITLE_RE = re.compile(
     r"\b(senior|lead|staff|principal|head of|director)\b", re.IGNORECASE)
 
 
+def detect_title_seniority(full_description: str):
+    """Seniority word in the title line, or None. Only the title line
+    counts: a body mention of a senior colleague is not the role's level.
+    Callers prepend the job title, so the first line is the title."""
+    lines = [l for l in (full_description or "").strip().split("\n") if l.strip()]
+    head = lines[0] if lines else ""
+    m = _SENIORITY_TITLE_RE.search(head)
+    return m.group(1).lower() if m else None
+
+
 def detect_seniority_gap(full_description: str, profile=None):
-    """Title seniority above the profile's declared max_seniority.
-    Returns the title word or None. Only the title line counts: a body
-    mention of a senior colleague is not the role's level."""
+    """Title seniority above the profile's declared max_seniority."""
     profile = PROFILE_DATA if profile is None else profile
     if not isinstance(profile, dict):
         return None
     ceiling = _SENIORITY_RANK.get(str(profile.get("max_seniority", "")).lower())
     if ceiling is None:
         return None
-    lines = [l for l in (full_description or "").strip().split("\n") if l.strip()]
-    head = lines[0] if lines else ""
-    m = _SENIORITY_TITLE_RE.search(head)
-    if m and _SENIORITY_RANK[m.group(1).lower().replace(" of", "")] > ceiling:
-        return m.group(1).lower()
+    seniority = detect_title_seniority(full_description)
+    if seniority and _SENIORITY_RANK[seniority.replace(" of", "")] > ceiling:
+        return seniority
     return None
 
 
@@ -798,7 +852,8 @@ def detect_salary_below_floor(full_description: str, profile=None):
     return None
 
 
-def apply_calibration_caps(score, full_description: str, profile=None):
+def apply_calibration_caps(score, full_description: str, profile=None,
+                           insufficient_info=False):
     """Deterministic score ceilings the model cannot talk past.
 
     Returns (capped_score, caps) where caps are human-readable reasons.
@@ -806,11 +861,23 @@ def apply_calibration_caps(score, full_description: str, profile=None):
     below REVIEW here as well as locking the decision, so the displayed
     score can never sit in the REVIEW band for a disqualified posting.
     Intermediate language and central-stack gaps cap softer.
+
+    Two fail-closed rules close the teaser hole (a 72/REVIEW on a
+    500-character opening pitch whose full text demanded five years and
+    fluent German): insufficient evidence caps below REVIEW, because the
+    requirements were never seen; and a hard requirement the profile
+    cannot be compared against (the compared fact is not declared) caps
+    at REVIEW with a "profile fact missing" reason instead of passing
+    silently. No candidate fact is ever invented either way.
     """
     if score is None:
         return score, []
     caps = []
     capped = score
+    if insufficient_info or is_truncated_description(full_description):
+        capped = min(capped, THRESHOLD_REVIEW - 1)
+        caps.append("insufficient posting text (requirements not visible) "
+                    "caps score below REVIEW (SKIP)")
     if detect_language_requirement_tier(full_description) == "hard":
         ceiling = THRESHOLD_REVIEW - 1
         if capped > ceiling:
@@ -858,6 +925,13 @@ def apply_calibration_caps(score, full_description: str, profile=None):
             capped = min(capped, THRESHOLD_APPLY - 1)
             caps.append(f"requires {required} years of experience, profile "
                         f"declares {owned}, caps score at REVIEW")
+    elif _profile_number(profile, "years_experience") is None:
+        required = detect_required_years(full_description)
+        if required:
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append(f"profile fact missing: years_experience not "
+                        f"declared, cannot verify the {required}-year "
+                        f"requirement, caps score at REVIEW")
     seniority = detect_seniority_gap(full_description, profile=profile)
     if seniority:
         if _SENIORITY_RANK[seniority.replace(" of", "")] >= 4:
@@ -868,6 +942,17 @@ def apply_calibration_caps(score, full_description: str, profile=None):
             capped = min(capped, THRESHOLD_APPLY - 1)
             caps.append(f"{seniority} title above declared seniority caps "
                         "score at REVIEW")
+    else:
+        declared = PROFILE_DATA if profile is None else profile
+        ceiling = _SENIORITY_RANK.get(
+            str((declared or {}).get("max_seniority", "")).lower()) \
+            if isinstance(declared, dict) else None
+        title_seniority = detect_title_seniority(full_description)
+        if ceiling is None and title_seniority:
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append(f"profile fact missing: max_seniority not "
+                        f"declared, cannot verify the {title_seniority} "
+                        f"title, caps score at REVIEW")
     certs = detect_mandatory_certification_gap(full_description, profile=profile)
     if len(certs) >= 2:
         capped = min(capped, THRESHOLD_REVIEW - 1)
@@ -882,6 +967,21 @@ def apply_calibration_caps(score, full_description: str, profile=None):
         capped = min(capped, THRESHOLD_REVIEW - 1)
         caps.append(f"{citizenship}, not declared in profile, caps score "
                     "below REVIEW (SKIP)")
+    else:
+        declared = PROFILE_DATA if profile is None else profile
+        declared = declared if isinstance(declared, dict) else {}
+        text = full_description or ""
+        if _CITIZENSHIP_RE.search(text) and not declared.get("citizenships"):
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append("profile fact missing: citizenships not declared, "
+                        "cannot verify the citizenship requirement, caps "
+                        "score at REVIEW")
+        elif _RESIDENCE_RE.search(text) \
+                and not str(declared.get("residence_country", "")).strip():
+            capped = min(capped, THRESHOLD_APPLY - 1)
+            caps.append("profile fact missing: residence_country not "
+                        "declared, cannot verify the residence "
+                        "requirement, caps score at REVIEW")
     salary = detect_salary_below_floor(full_description, profile=profile)
     if salary:
         ceiling_amount, floor_amount, currency = salary
@@ -1128,7 +1228,8 @@ def evaluate_job(job):
 
     # No usable text: refuse to produce a number, and do not spend the call.
     # A truncated 500-character teaser still carries real signal and IS
-    # scored, capped at REVIEW; an empty card carries none.
+    # scored, capped below REVIEW with the reason recorded; an empty card
+    # carries none.
     if len(desc_full.strip()) < MIN_DESCRIPTION_CHARS:
         print(f"NOT EVALUATED -> no posting text ({len(desc_full.strip())} chars); "
               f"no score invented, no API call spent")
@@ -1207,12 +1308,18 @@ def evaluate_job(job):
                   f"cannot support an APPLY-band score")
             score = THRESHOLD_APPLY - 1
 
-        score, calibration_caps = apply_calibration_caps(score, desc_full)
+        # Title first: the seniority and central-stack detectors read the
+        # title line, and a description that does not repeat the title must
+        # not hide a Senior/Lead level from the caps.
+        caps_text = f"{title}\n{desc_full}"
+        score, calibration_caps = apply_calibration_caps(
+            score, caps_text, insufficient_info=insufficient_info)
         if calibration_caps:
             print(f"  calibration caps: {'; '.join(calibration_caps)}")
         if score is not None and _is_borderline(score) and not calibration_caps:
             ev, score = _median_of_three(prompt, ev, score, title, company)
-            score, calibration_caps = apply_calibration_caps(score, desc_full)
+            score, calibration_caps = apply_calibration_caps(
+                score, caps_text, insufficient_info=insufficient_info)
         if score is None:
             # A missing/invalid score is an evaluation failure, NOT a silent
             # 50/SKIP -- the old default fabricated exactly the kind of score
@@ -1466,7 +1573,7 @@ def main():
         # burned LLM calls on postings it could not really judge. If this
         # stays high, agents/description_enricher.py is not finding matches.
         print(f"Scored on the title alone (no description): {len(blind)}/{len(evaluations)} "
-              f"-- these are capped at REVIEW by design.")
+              f"-- these are capped below REVIEW by design.")
     print(f"{'='*50}")
     with open("digests/job_evaluations_latest.json", "w", encoding="utf-8") as f:
         json.dump(evaluations, f, ensure_ascii=False, indent=2)

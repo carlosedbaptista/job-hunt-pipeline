@@ -168,7 +168,7 @@ def save_evaluator_input(jobs: List[Dict[str, Any]], db_path: str = None) -> str
     # in a fixed order -- e-mail alerts first, Adzuna after -- and the cap
     # slices the FIRST n, so the least informative jobs were systematically
     # consuming it: an alert card carries 0 characters and can only ever
-    # produce a title-based score capped at REVIEW, while a 500-char Adzuna
+    # produce a title-based score capped below REVIEW, while a 500-char Adzuna
     # teaser can be expanded to the full posting by posting_resolver and
     # produce a real decision. Ordering by description length is a stable
     # sort, so it only moves jobs across that quality line and leaves the

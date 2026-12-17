@@ -124,7 +124,7 @@ def main():
     # the SAME decision the rest of the pipeline reached -- utils.
     # effective_decision. Filtering on the raw score plus has_hard_blocker
     # only applied the blocker lock and ignored both low-confidence caps, so
-    # a job the pipeline itself capped at REVIEW (and refused to generate a
+    # a job the pipeline itself capped below APPLY (and refused to generate a
     # CV/CL for) still got an "apply quickly" email. Two real cases in
     # data/history: 'AI Engineering Student Internship' (85, insufficient_
     # info) on 2026-08-18 and 'AI Engineer 80%-100% - Zurich' (85,

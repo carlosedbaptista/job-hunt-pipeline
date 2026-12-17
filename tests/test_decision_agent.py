@@ -174,7 +174,7 @@ class TestRails:
         assert rec["materials_needed"] == []
         assert "agent proposed decision=APPLY" in capsys.readouterr().out
 
-    def test_truncated_teaser_caps_at_review(self, monkeypatch):
+    def test_truncated_teaser_caps_below_review(self, monkeypatch):
         assert is_truncated_description(TRUNC_DESC)  # premise
         client = FakeClient([_record_decision_call(score=90, decision="APPLY"), _final()])
         _inject_clients(monkeypatch, client)
@@ -182,8 +182,12 @@ class TestRails:
         rec = da.evaluate_job(_job(TRUNC_DESC))
 
         assert rec["insufficient_info"] is True
-        assert rec["decision"] == "REVIEW"  # effective_decision cap
-        assert rec["score"] == 90
+        # Insufficient evidence is not a REVIEW: the requirements were
+        # never seen, so the score caps below REVIEW with the reason.
+        assert rec["decision"] == "SKIP"
+        assert rec["score"] == 69
+        assert any("insufficient posting text" in c
+                   for c in rec["calibration_caps"])
         assert rec["agent_decision"] == "APPLY"
         assert rec["materials_needed"] == []
 
@@ -343,13 +347,13 @@ class TestMain:
             monkeypatch,
             FakeClient([_tool_call("get_posting_text"),
                         _record_decision_call(score=88), _final()]),
-            # Truncated teaser: agent wants APPLY/90, the cap says REVIEW.
+            # Truncated teaser: agent wants APPLY/90, the cap says SKIP.
             FakeClient([_record_decision_call(score=90, decision="APPLY"), _final()]))
 
         assert da.main() is None  # exit 0
 
         latest = json.load(open("digests/job_evaluations_latest.json"))
-        assert [e["decision"] for e in latest] == ["APPLY", "REVIEW"]
+        assert [e["decision"] for e in latest] == ["APPLY", "SKIP"]
         assert all("agent_trace" in e for e in latest)
 
         import glob
@@ -364,7 +368,7 @@ class TestMain:
 
         out = capsys.readouterr().out
         assert "mode=agent" in out
-        assert "agent proposed APPLY -> effective REVIEW" in out
+        assert "agent proposed APPLY -> effective SKIP" in out
 
     def test_exit_1_when_every_evaluation_fails(self, agent_env, monkeypatch):
         self._write_jobs([_job()])

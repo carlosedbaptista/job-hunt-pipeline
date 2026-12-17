@@ -449,10 +449,10 @@ def format_digest_as_html(digest, payload=None):
 
         # Colour and label come from the DERIVED decision, never from the
         # raw score: digest_generator ranks every scored record, including
-        # hard-blocked and REVIEW-capped ones. A blind 85 (insufficient_info,
-        # capped at REVIEW) used to arrive as a green APPLY-coloured top
-        # pick, while the .txt digest and the dashboard called the same job
-        # REVIEW -- three views of one job, disagreeing.
+        # hard-blocked and capped ones. A blind 85 (insufficient_info)
+        # used to arrive as a green APPLY-coloured top pick, while the
+        # .txt digest and the dashboard called the same job REVIEW --
+        # three views of one job, disagreeing.
         decision = effective_decision(job_eval)
         color = {"APPLY": "#32CD32", "REVIEW": "#FFA500"}.get(decision, "#999")
 
@@ -476,8 +476,8 @@ def format_digest_as_html(digest, payload=None):
     if blind:
         html += f"""
                 <div style="margin-top: 20px; padding: 12px; background-color: #f5f5f5; border-radius: 8px; border-left: 4px solid #999;">
-                    <strong>{blind} job(s) had no posting text</strong> and were scored on the
-                    title alone, so they are capped at REVIEW.
+                    <strong>{blind} job(s) had insufficient posting text</strong>, so
+                    they are capped below REVIEW until the full text is read.
                 </div>
         """
 
