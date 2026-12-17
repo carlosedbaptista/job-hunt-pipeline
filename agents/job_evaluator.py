@@ -1007,6 +1007,46 @@ def _excerpt(text: str) -> str:
     return text[:head] + "\n[... middle of the posting omitted ...]\n" + text[-tail:]
 
 
+def ensure_full_text_before_scoring(job):
+    """Mandatory deterministic resolution before any score is produced.
+
+    The enricher stage normally runs the chain first and records the
+    outcome; this is the same gate inside the evaluator so no caller
+    (manual add, re-score, orchestrator) can score insufficient text
+    without an attempt on record. Idempotent per job: an existing outcome
+    is respected, never re-chased here."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from description_enricher import ensure_resolution
+        return ensure_resolution(job)
+    except Exception as exc:  # resolution failure caps, never crashes scoring
+        provenance = {"status": "unresolved", "provider": "",
+                      "source_host": "", "source_url": "",
+                      "matched_title": "", "ratio": None,
+                      "company_match": None, "location_match": None,
+                      "chars": 0, "sha256": "", "attempts": [],
+                      "failure_reason": f"resolver_error:{type(exc).__name__}"}
+        job.setdefault("posting_resolution", provenance)
+        return job["posting_resolution"]
+
+
+def resolution_summary(job):
+    """One-line provenance for red flags and the digest."""
+    prov = job.get("posting_resolution") or {}
+    status = prov.get("status", "")
+    if status == "resolved":
+        return (f"Full text resolved via {prov.get('provider')} "
+                f"({prov.get('source_host')}, {prov.get('chars')} chars, "
+                f"sha256 {str(prov.get('sha256') or '')[:12]})")
+    if status in ("unresolved", "not_attempted"):
+        attempts = prov.get("attempts") or []
+        routes = ", ".join(
+            f"{a.get('route')}:{a.get('outcome')}" for a in attempts) or "none"
+        return (f"Full text {status} ({prov.get('failure_reason') or 'no reason recorded'}); "
+                f"attempts: {routes}; capped at 69/SKIP")
+    return ""
+
+
 def _job_block(job):
     return {
         "company": job.get("company", "Unknown"),
@@ -1020,6 +1060,8 @@ def _job_block(job):
         # saved, producing generic-sounding materials regardless of how good
         # the underlying description was.
         "description": _excerpt(job.get("description") or ""),
+        "description_source": job.get("description_source", ""),
+        "posting_resolution": job.get("posting_resolution") or {},
     }
 
 
@@ -1074,6 +1116,7 @@ def _no_text_record(job, chars):
         "concerns": [f"No posting text available ({chars} characters). "
                      f"Paste the description into the Add Job workflow for a real score."],
         "decision": "NOT_EVALUATED",
+        "posting_resolution": job.get("posting_resolution") or {},
         "materials_needed": [],
         "evaluated_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -1141,6 +1184,7 @@ def _error_record(job, err_msg, retry_next_run=False):
         "salary_estimate": "Not disclosed",
         "culture_fit": "Not evaluated",
         "concerns": [err_msg[:300]],
+        "posting_resolution": job.get("posting_resolution") or {},
         "decision": "ERROR",
         "materials_needed": [],
     }
@@ -1214,6 +1258,7 @@ def _median_of_three(prompt, first_ev, first_score, title, company):
 
 
 def evaluate_job(job):
+    ensure_full_text_before_scoring(job)
     title = job.get("title", "Unknown")
     company = job.get("company", "Unknown")
     location = job.get("location", "Unknown")
@@ -1400,6 +1445,9 @@ def evaluate_job(job):
             else:
                 red_flags.append("Low confidence: posting text under "
                                  f"{MIN_DESCRIPTION_CHARS} chars -- score is title-based")
+            summary = resolution_summary(job)
+            if summary:
+                red_flags.append(summary)
         if not red_flags and score < THRESHOLD_REVIEW:
             red_flags = ["Score below threshold"]
 
@@ -1453,6 +1501,7 @@ def evaluate_job(job):
             # (a mocked call in the suite), so the field is never a row of
             # zeros pretending to be a measurement.
             "usage": kimi_client.usage_since(_usage_before),
+            "posting_resolution": job.get("posting_resolution") or {},
         }
 
         # Decision is ALWAYS derived locally, never trusted verbatim from the

@@ -42,10 +42,11 @@ from utils import (MIN_DESCRIPTION_CHARS, THRESHOLD_APPLY, THRESHOLD_REVIEW,
 import job_evaluator as je
 
 # Measured 2026-08-25 on the first agent-mode run: a thorough investigation
-# calls all five informational tools in a row, so a cap of 5 starves the
+# calls all informational tools in a row, so a cap of 5 starves the
 # mandatory record_decision (three capped evaluations, identical traces).
-# 8 = full investigation + terminal call + one retry, still bounded.
-DEFAULT_AGENT_MAX_ITERATIONS = 8
+# 9 = full investigation (now including fetch_full_posting_text) +
+# terminal call + one retry, still bounded.
+DEFAULT_AGENT_MAX_ITERATIONS = 9
 
 
 def evaluation_mode():
@@ -90,7 +91,11 @@ AGENT_SYSTEM_PROMPT = (
     "make the APPLY / REVIEW / SKIP call -- the call the candidate would make "
     "for himself. You do not judge from the title: you INVESTIGATE with the "
     "tools. Call get_posting_text to read the posting (it also reports the true "
-    "length and whether the text is a cut-off teaser), check_language_requirement "
+    "length and whether the text is a cut-off teaser); if it reports "
+    "truncated=true or very few characters, call fetch_full_posting_text, the "
+    "closed remedy tool that re-runs the deterministic official-route chain "
+    "for THIS posting record only (it takes no URL and no arguments), then "
+    "read the posting again. Call check_language_requirement "
     "for the deterministic language verdict over the FULL text, "
     "get_candidate_profile for who the candidate is, get_outcome_calibration "
     "for what happened to past recommendations, and search_past_evaluations "
@@ -170,17 +175,41 @@ def _build_tools(job, holder):
     deterministic code -- the model investigates, it never computes. The
     record_decision payload lands in `holder`, per job, so the record is
     built in code afterwards (never from the model's freeform JSON)."""
-    desc_full = job.get("description") or ""
+    state = {"desc": job.get("description") or ""}
 
     def get_posting_text():
+        desc_full = state["desc"]
         return {
             # Same head+tail window the deterministic scorer reads.
             "text": wrap_untrusted(je._excerpt(desc_full)),
             "chars": len(desc_full),
             "truncated": is_truncated_description(desc_full),
+            "resolution": job.get("posting_resolution") or {},
         }
 
+    def fetch_full_posting_text():
+        """Closed remedy tool: no arguments, no model-supplied URL, ever.
+
+        Re-runs the deterministic chain (official URL, ATS boards, Adzuna,
+        official careers) for this posting record's own identity only.
+        LinkedIn links are identity and are never fetched. The result
+        updates the job record, so later tools and the code-side caps read
+        the recovered text, and the attempt joins the provenance."""
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from description_enricher import ensure_resolution
+        provenance = ensure_resolution(job, force=True)
+        state["desc"] = job.get("description") or ""
+        holder["resolution"] = provenance
+        return {"status": provenance.get("status"),
+                "provider": provenance.get("provider", ""),
+                "source_host": provenance.get("source_host", ""),
+                "chars": len(state["desc"]),
+                "truncated": is_truncated_description(state["desc"]),
+                "failure_reason": provenance.get("failure_reason", ""),
+                "attempts": provenance.get("attempts", [])}
+
     def check_language_requirement():
+        desc_full = state["desc"]
         evidence = []
         for line in desc_full.splitlines():
             if je._HARD_LANGUAGE_RE.search(line) or je._INTERMEDIATE_LANGUAGE_RE.search(line):
@@ -258,6 +287,13 @@ def _build_tools(job, holder):
              "scores from), its TRUE character count, and whether the source "
              "truncated it mid-sentence. Call this first.",
              no_args, get_posting_text),
+        Tool("fetch_full_posting_text",
+             "Remedy for truncated or missing posting text: re-runs the "
+             "deterministic official-route resolution chain for THIS posting "
+             "record only. Takes no arguments and no URL; the model can "
+             "never point it at a page. Call it when get_posting_text "
+             "reports truncated=true, then read the posting again.",
+             no_args, fetch_full_posting_text),
         Tool("check_language_requirement",
              "Deterministic scan of the FULL posting text for language "
              "requirements beyond English: tier none|soft|intermediate|hard "
@@ -339,7 +375,7 @@ def _agent_error_record(job, err_msg, trace=None, retry_next_run=False):
 def _finalize_nudge(client, result, tools, holder, trace):
     """One reserved call when the investigation starved the terminal call.
 
-    The five informational tools can fill the whole iteration cap before
+    The informational tools can fill the whole iteration cap before
     record_decision gets a turn -- measured 2026-08-25 on the first agent
     run: three capped evaluations, every trace the same five calls in the
     same order. Rather than erroring a job the agent already understood,
@@ -383,6 +419,7 @@ def evaluate_job(job):
     """Agent-mode twin of job_evaluator.evaluate_job: same record shape (plus
     agent_rationale / agent_decision / agent_trace), the decision reached by
     a tool-using agent instead of a single JSON call."""
+    je.ensure_full_text_before_scoring(job)
     title = job.get("title", "Unknown")
     company = job.get("company", "Unknown")
     location = job.get("location", "Unknown")
@@ -440,6 +477,9 @@ def evaluate_job(job):
             job, f"Evaluation error: {msg}", trace=trace,
             retry_next_run=api_failure and je.is_retryable_api_failure(msg))
 
+    # fetch_full_posting_text may have recovered the full text mid-run;
+    # every code-side rail below reads the current record text.
+    desc_full = job.get("description", "") or ""
     score = je._sanitize_score(payload.get("score"))
     if score is None:
         # A missing/unparseable score is an evaluation failure, NOT a silent
@@ -538,6 +578,9 @@ def evaluate_job(job):
         else:
             red_flags.append("Low confidence: posting text under "
                              f"{MIN_DESCRIPTION_CHARS} chars -- score is title-based")
+        summary = je.resolution_summary(job)
+        if summary:
+            red_flags.append(summary)
     if not red_flags and score < THRESHOLD_REVIEW:
         red_flags = ["Score below threshold"]
 
@@ -578,6 +621,7 @@ def evaluate_job(job):
         "agent_trace": trace,
         "explanation": explanation,
         "explanation_errors": explanation_errors,
+        "posting_resolution": job.get("posting_resolution") or {},
     }
 
     # Decision is ALWAYS derived locally, never trusted verbatim from the

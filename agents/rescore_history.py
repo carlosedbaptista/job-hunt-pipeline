@@ -58,8 +58,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from utils import (MIN_DESCRIPTION_CHARS, effective_decision,
                    is_truncated_description, load_json, save_json)
-from posting_resolver import resolve as resolve_posting
-from posting_resolver import resolve_from_url
+from description_enricher import ensure_resolution
 
 HISTORY_GLOB = os.path.join("data", "history", "evaluations_*.json")
 LATEST = os.path.join("digests", "job_evaluations_latest.json")
@@ -85,7 +84,8 @@ def redecide(record, tier_fn):
 
     # insufficient_info: recomputed, because the enricher may have attached a
     # real description to a record that was previously title-only.
-    record["insufficient_info"] = len(text.strip()) < MIN_DESCRIPTION_CHARS
+    record["insufficient_info"] = (len(text.strip()) < MIN_DESCRIPTION_CHARS
+                                   or is_truncated_description(text))
 
     # The intermediate-language cap, under the CURRENT band. Only ever set
     # here, never cleared blindly: a record the model itself flagged as
@@ -213,11 +213,11 @@ def recover_pass(limit: int, apply_changes: bool):
             usable_company = (company and company != "Unknown" and len(company) <= 45
                               and not company.lower().startswith("unknown")
                               and not _looks_like_a_role(company))
-            # A URL is worth trying even when the company field is garbage:
-            # the LinkedIn guest endpoint returns the employer name too, so
-            # the record repairs itself. That covers the 108 records whose
-            # company was mangled by the parser bug.
-            usable_url = str(job.get("url") or "").startswith(("http://", "https://"))
+            # An official URL is worth trying even when the company field
+            # is garbage. LinkedIn links are identity only and are never
+            # fetched, so they do not make a record recoverable by URL.
+            from posting_resolver import fetchable_url
+            usable_url = fetchable_url(job.get("url"))[0]
             if usable_company or usable_url:
                 targets.append((path, position, record))
 
@@ -234,34 +234,14 @@ def recover_pass(limit: int, apply_changes: bool):
         job = dict(record.get("job") or {})
         title, company = job.get("title", "?"), job.get("company", "")
         print(f"[{n}/{len(targets)}] {title[:44]} @ {company[:22]}...", end=" ", flush=True)
-        # The aggregator link first: it is the posting itself rather than a
-        # guess at which board the employer uses, and it repairs the company
-        # field on the way. The ATS boards are the fallback.
-        hit = None
-        try:
-            hit = resolve_from_url(job.get("url", ""))
-        except Exception:
-            hit = None
-        if not hit and company and company != "Unknown":
-            try:
-                hit = resolve_posting(company, title)
-            except Exception as e:
-                print(f"resolver error ({type(e).__name__})")
-                continue
-        if not hit:
-            print("unreachable (aggregator blocks, and no public board)")
+        # The deterministic chain: official URL, ATS boards, Adzuna,
+        # official careers. Aggregator links, LinkedIn above all, are
+        # identity only and are never fetched.
+        provenance = ensure_resolution(job, force=True)
+        if provenance.get("status") != "resolved":
+            print(f"unresolved ({provenance.get('failure_reason', '')[:70]})")
             continue
-        job["description"] = hit["text"]
-        job["description_source"] = hit["provider"]
-        # The posting page is authoritative for the title and employer too.
-        # Taking them repairs records the parser mangled, and stops a
-        # navigation card ("Jobs similar to ...") from keeping its own title
-        # while wearing a real posting's text -- which is exactly what the
-        # first recovery pass produced, at 87/APPLY.
-        if hit.get("matched_title"):
-            job["title"] = hit["matched_title"]
-        if hit.get("company"):
-            job["company"] = hit["company"]
+        hit = provenance
         fresh = job_evaluator.evaluate_job(job)
         if fresh.get("decision") in ("ERROR", "NOT_EVALUATED"):
             print("still not evaluable")
@@ -272,7 +252,8 @@ def recover_pass(limit: int, apply_changes: bool):
         by_file[path][position] = fresh
         save_json(path, by_file[path])
         recovered += 1
-        print(f"{len(hit['text'])} chars -> {fresh.get('score')} ({fresh.get('decision')})")
+        print(f"{hit.get('chars')} chars via {hit.get('provider')} -> "
+              f"{fresh.get('score')} ({fresh.get('decision')})")
 
     print(f"Recovered {recovered} of {len(targets)} into real scores.")
     return 0
@@ -354,16 +335,11 @@ def full_pass(limit: int, apply_changes: bool, before=None, decisions=None):
         # is fine -- the job keeps its teaser and stays capped below REVIEW.
         text = str(job.get("description") or "")
         if is_truncated_description(text) or len(text.strip()) < MIN_DESCRIPTION_CHARS:
-            try:
-                hit = resolve_posting(job.get("company", ""), title)
-            except Exception:
-                hit = None
-            if hit:
-                job["description"] = hit["text"]
-                job["description_source"] = hit["provider"]
+            provenance = ensure_resolution(job, force=True)
+            if provenance.get("status") == "resolved":
                 resolved_count += 1
-                print(f"[+{len(hit['text'])} chars from {hit['provider']}]",
-                      end=" ", flush=True)
+                print(f"[+{provenance.get('chars')} chars from "
+                      f"{provenance.get('provider')}]", end=" ", flush=True)
 
         fresh = job_evaluator.evaluate_job(job)
         if fresh.get("decision") == "ERROR":

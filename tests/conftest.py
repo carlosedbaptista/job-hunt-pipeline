@@ -57,3 +57,12 @@ def _no_real_private_storage(tmp_path, monkeypatch):
     """Approvals/audit state is operational data. No test may read or write
     the owner's real private storage: point it at a scratch directory."""
     monkeypatch.setenv("PRIVATE_STORAGE_DIR", str(tmp_path / "private-storage"))
+
+
+@pytest.fixture(autouse=True)
+def _no_network_resolution(monkeypatch):
+    """Resolution before scoring is mandatory in production and would fetch
+    official pages. The suite never touches the network: it records
+    resolution_disabled_by_env instead, and resolution tests inject fakes
+    or set the env back explicitly."""
+    monkeypatch.setenv("RESOLVE_BEFORE_SCORING", "0")

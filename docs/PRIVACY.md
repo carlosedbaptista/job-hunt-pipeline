@@ -42,10 +42,16 @@ them. Do not publish `data/raw_jobs/`.
 
 Before ingesting from a job board, read its terms and keep within its API
 limits. This project uses the Adzuna API through your own key, public
-employer ATS board JSON for boards you configure, and job-alert e-mails
-you created manually. It never automates browsing, saving, messaging or
-applying on LinkedIn or any other social network; alert senders are
-allowlisted in `src/job_sources.py` and only those e-mails are read.
+employer ATS board JSON, official employer posting and careers pages, and
+job-alert e-mails you created manually. Full-text resolution before scoring
+reads only those official routes; LinkedIn and other aggregator links are
+identity only and are never fetched, including through redirects or a
+manually supplied URL. Resolution provenance stored on a record is
+metadata only (route, provider, host, outcome, reason, character count,
+SHA-256, query-free source URL), never a second copy of the posting text.
+It never automates browsing, saving, messaging or applying on LinkedIn or
+any other social network; alert senders are allowlisted in
+`src/job_sources.py` and only those e-mails are read.
 
 ## What gets sent to the language model
 

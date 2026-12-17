@@ -40,11 +40,22 @@ def _same_job(a: dict, b: dict) -> bool:
 
 def fetch_job_from_url(url: str) -> dict:
     """Best effort: downloads the job page and extracts title/description.
-    Many portals (LinkedIn, Indeed) block scraping -- in that case the
-    script warns and asks you to paste the job text."""
+    Aggregator links (LinkedIn above all) are never fetched; the script
+    refuses them and asks you to paste the job text."""
     import re
     import requests
     from bs4 import BeautifulSoup
+    from posting_resolver import fetchable_url
+
+    # LinkedIn is identity only, never a fetch target, on any route,
+    # including a manually supplied URL. Same for other aggregators and
+    # private hosts. Paste the text instead.
+    ok, reason = fetchable_url(url)
+    if not ok:
+        raise RuntimeError(
+            f"Refusing to fetch this URL ({reason}). LinkedIn and other "
+            f"aggregator links are identity only; paste the description "
+            f"text with --text or --file instead.")
 
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                              "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"}
