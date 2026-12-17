@@ -1,31 +1,32 @@
-#!/usr/bin/env python3
 """
-description_enricher.py -- Fills in missing job descriptions from Adzuna.
+description_enricher.py -- Mandatory full-text resolution before scoring.
 
 Why this exists
 ---------------
-Jobs that arrive through the Gmail alert channel (LinkedIn, Glassdoor, XING,
-jobs.ch) are parsed out of an HTML e-mail card: title, company, location, a
-tracking URL, and nothing else. There is no description in the e-mail at all.
+Jobs arrive with absent, short or truncated descriptions: e-mail alert
+cards carry a title and nothing else, and Adzuna ships exactly 500
+characters cut mid-sentence, so the requirements section is missing.
+Insufficient text caps below REVIEW (69/SKIP) because the disqualifiers
+were never seen. Resolution is how a posting earns a real evaluation.
 
-The consequence is measurable in `data/history/`: 169 of the first 190
-evaluations carry `insufficient_info: true`, i.e. Kimi scored them from the
-job title alone, and calibration caps such a job below REVIEW. Only Adzuna-sourced jobs -- the ones that do ship a
-description -- ever produced an APPLY.
-
-This step closes that gap without scraping anything: for each job with no
-usable description it asks the Adzuna API, which is already integrated and
-whose free quota is only ~a quarter used, whether it knows the same posting.
-When a confident match comes back, the real description is attached and the
-job is scored on its actual content instead of six words of title.
+For every insufficient posting this stage runs the deterministic chain in
+agents/posting_resolver.py: official non-LinkedIn URL, employer ATS
+boards, the Adzuna API (teaser only, never full text), official careers
+pages when a domain is known. LinkedIn and other aggregator links are
+identity only and are never fetched. The evaluators run the same gate
+before scoring, and the decision agent has a closed remedy tool, so no
+path scores insufficient text without an attempt on record.
 
 Safety properties (this step must never damage a run):
-  * a wrong description is far worse than no description, so matching is
-    deliberately conservative -- see `_match_score`;
-  * it is budget-capped (`ENRICH_MAX_LOOKUPS`) so it cannot eat the Adzuna
-    daily quota the ingestor depends on;
-  * no credentials, no network, no match, any exception: the job is left
-    exactly as it was and the pipeline continues.
+  * a wrong description is far worse than no description, so identity
+    matching (company, title, location) is deliberately conservative;
+  * budgets are explicit: RESOLVE_MAX_JOBS postings per run and
+    ENRICH_MAX_LOOKUPS Adzuna calls; jobs past a budget record the reason
+    instead of being silently skipped;
+  * every outcome leaves provenance (attempts, reason, source host,
+    character count, SHA-256) on the job for the record and digest;
+  * no credentials, no network, no match, any exception: the job keeps
+    its text, stays capped below REVIEW, and the pipeline continues.
 
 Usage: python agents/description_enricher.py
        (reads and rewrites digests/new_jobs_latest.json)
@@ -41,7 +42,8 @@ from adzuna_ingestor import fetch_adzuna, normalize_job
 from deduplicator import normalize, normalize_company
 from utils import (MIN_DESCRIPTION_CHARS, is_truncated_description,
                    load_json, save_json)
-from posting_resolver import resolve as resolve_posting
+from injection_guard import detect_injection
+from posting_resolver import location_match, provenance_of, resolve_job
 
 JOBS_FILE = os.path.join("digests", "new_jobs_latest.json")
 
@@ -100,8 +102,11 @@ def _match_score(job, candidate):
     job_company = normalize_company(job.get("company", ""))
     cand_company = normalize_company(candidate.get("company", ""))
     similarity = _title_similarity(job.get("title", ""), candidate.get("title", ""))
+    if location_match(job.get("location", ""), candidate.get("location", "")) is False:
+        return None
 
-    company_known = job_company not in ("", "unknown")
+    company_known = job_company not in ("", "unknown") and \
+        str(job.get("company", "")).strip().lower() not in _NOT_EMPLOYERS
     if company_known:
         # One may carry a suffix the other drops ("Meridian" / "Meridian
         # Digital"), so accept a containment match on the token sequence.
@@ -145,6 +150,7 @@ def find_description(job, fetch=fetch_adzuna):
             continue
         score = _match_score(job, candidate)
         if score is not None and score > best_score:
+            candidate = dict(candidate, match_ratio=round(score, 2))
             best, best_score = candidate, score
     return best
 
@@ -164,36 +170,150 @@ def needs_full_text(job) -> bool:
     return is_truncated_description(job.get("description"))
 
 
-def resolve_full_texts(jobs, budget=None, resolver=resolve_posting):
-    """Replaces truncated descriptions with the full posting from the
-    employer's ATS. Returns (replaced, attempted).
+def insufficient_text(job) -> bool:
+    """Absent, short or truncated: the states that cap below REVIEW and
+    therefore trigger mandatory resolution before scoring."""
+    return needs_description(job) or needs_full_text(job)
 
-    A miss is the common case and is not a failure: the job keeps its teaser
-    and stays flagged insufficient_info, capped below REVIEW with the
-    reason recorded, so it can be seen but never presented as evaluated."""
+
+def _provenance(status, reason="", attempts=None):
+    return {"status": status, "provider": "", "source_host": "",
+            "source_url": "", "matched_title": "", "ratio": None,
+            "company_match": None, "location_match": None, "chars": 0,
+            "sha256": "", "attempts": attempts or [],
+            "failure_reason": reason}
+
+
+def ensure_resolution(job, force=False, adzuna_fetch=None, adzuna_state=None,
+                      chain=None, allow_env_disable=True):
+    """Mandatory deterministic resolution for insufficient text.
+
+    Runs the official-URL / ATS / Adzuna / official-careers chain
+    (posting_resolver.resolve_job) and records provenance on the job either
+    way. A resolved full text replaces the teaser; an Adzuna teaser may
+    repair an absent description but stays unresolved and capped; a failure
+    keeps the original text and records every attempt and reason, so the
+    69/SKIP cap is always explainable from the record and the digest.
+
+    Idempotent: a job that already carries a resolution outcome is not
+    re-chased unless force=True (the decision agent's closed
+    fetch_full_posting_text tool is the one retry path)."""
+    if not insufficient_text(job):
+        if not job.get("posting_resolution"):
+            job["posting_resolution"] = _provenance("not_needed")
+        return job["posting_resolution"]
+    existing = job.get("posting_resolution") or {}
+    if existing.get("status") in ("resolved", "unresolved", "not_attempted") \
+            and not force:
+        return existing
+    if allow_env_disable and \
+            os.environ.get("RESOLVE_BEFORE_SCORING", "1").strip() == "0":
+        job["posting_resolution"] = _provenance(
+            "not_attempted", "resolution_disabled_by_env")
+        return job["posting_resolution"]
+
+    def adzuna_lookup(candidate_job):
+        if adzuna_fetch is None:
+            return None
+        if adzuna_state is not None:
+            if adzuna_state.get("remaining", 0) <= 0:
+                return {"budget_exhausted": True}
+            adzuna_state["remaining"] -= 1
+        return find_description(candidate_job, fetch=adzuna_fetch)
+
+    lookup = adzuna_lookup if adzuna_fetch is not None else None
+    run_chain = chain or resolve_job
+    try:
+        result = run_chain(job, adzuna_lookup=lookup)
+    except Exception as exc:  # resolution must never break scoring
+        job["posting_resolution"] = _provenance(
+            "unresolved", f"resolver_error:{type(exc).__name__}")
+        return job["posting_resolution"]
+
+    provenance = provenance_of(result)
+    if result.get("status") == "resolved" and result.get("text"):
+        job["description"] = result["text"]
+        job["description_source"] = result["provider"]
+        if result.get("source_url"):
+            job["description_url"] = result["source_url"]
+        # Fetched text is untrusted data. Signals are recorded here and the
+        # evaluators fence the text and cap a flagged posting at REVIEW.
+        provenance["injection_signals"] = detect_injection(result["text"])
+    else:
+        teaser = result.get("teaser_candidate") or {}
+        teaser_text = str(teaser.get("description") or "").strip()
+        if teaser_text and len(teaser_text) > len(str(job.get("description") or "").strip()):
+            job["description"] = teaser_text
+            job["description_source"] = "adzuna_enrichment"
+            job["enriched_from_url"] = teaser.get("url", "")
+            provenance["teaser_attached"] = True
+            provenance["teaser_chars"] = len(teaser_text)
+            for field in ("company", "location"):
+                if str(job.get(field, "Unknown")).strip() in ("Unknown", "", "None") \
+                        and teaser.get(field):
+                    job[field] = teaser[field]
+    job["posting_resolution"] = provenance
+    return provenance
+
+
+def resolve_full_texts(jobs, budget=None, resolver=None, adzuna_fetch=None):
+    """Mandatory resolution stage for every insufficient posting.
+
+    Returns (replaced, attempted). Jobs past the budget are not silently
+    skipped: each records status not_attempted with reason
+    resolve_budget_exhausted, so its 69/SKIP cap names the budget as the
+    cause. `resolver` is the legacy injected (company, title) callable kept
+    for tests; production runs the full chain."""
     budget = RESOLVE_MAX_JOBS if budget is None else budget
     attempted = replaced = 0
+    adzuna_state = {"remaining": ENRICH_MAX_LOOKUPS}
     for job in jobs:
-        if attempted >= budget:
-            break
-        if not needs_full_text(job):
+        if not insufficient_text(job):
             continue
         company, title = job.get("company", ""), job.get("title", "")
-        if not company or not title or company.strip().lower() in _NOT_EMPLOYERS:
+        if resolver is not None and (not company or not title
+                                     or company.strip().lower() in _NOT_EMPLOYERS):
+            job["posting_resolution"] = _provenance(
+                "not_attempted", "aggregator_company_name_no_official_route")
+            continue
+        if attempted >= budget:
+            job["posting_resolution"] = _provenance(
+                "not_attempted", "resolve_budget_exhausted")
             continue
         attempted += 1
-        try:
-            hit = resolver(company, title)
-        except Exception as e:
-            print(f"  [resolver] {company}: {type(e).__name__}: {str(e)[:80]}")
+        if resolver is not None:
+            try:
+                hit = resolver(company, title)
+            except Exception as e:
+                print(f"  [resolver] {company}: {type(e).__name__}: {str(e)[:80]}")
+                job["posting_resolution"] = _provenance(
+                    "unresolved", f"resolver_error:{type(e).__name__}")
+                continue
+            if not hit:
+                job["posting_resolution"] = _provenance(
+                    "unresolved", "no_matching_board")
+                continue
+            job["description"] = hit["text"]
+            job["description_source"] = hit["provider"]
+            job["posting_resolution"] = {
+                **_provenance("resolved"),
+                "provider": hit["provider"],
+                "matched_title": hit.get("matched_title", ""),
+                "ratio": hit.get("ratio"), "chars": len(hit["text"])}
+            replaced += 1
             continue
-        if not hit:
-            continue
-        job["description"] = hit["text"]
-        job["description_source"] = hit["provider"]
-        replaced += 1
-        print(f"  [resolver] {title[:40]} @ {company[:24]} -> {hit['provider']}, "
-              f"{len(hit['text'])} chars (was truncated at 500)")
+        provenance = ensure_resolution(
+            job, force=True, adzuna_fetch=adzuna_fetch,
+            adzuna_state=adzuna_state, allow_env_disable=False)
+        if provenance.get("status") == "resolved":
+            replaced += 1
+            print(f"  [resolver] {title[:40]} @ {company[:24]} -> "
+                  f"{provenance['provider']}, {provenance['chars']} chars "
+                  f"from {provenance['source_host']}")
+        else:
+            print(f"  [resolver] {title[:40]} @ {company[:24]} -> unresolved "
+                  f"({provenance.get('failure_reason', '')[:90]}); capped "
+                  f"below REVIEW")
     return replaced, attempted
 
 
@@ -239,49 +359,38 @@ def main():
         print("Description enricher: no jobs to enrich.")
         return
 
-    # Stage 2 first in the report, because it is the one that matters most:
-    # a truncated description is the normal case, not the exception.
-    truncated = [j for j in jobs if needs_full_text(j)]
-    print(f"Description enricher: {len(truncated)}/{len(jobs)} descriptions are "
-          f"TRUNCATED (the board ships only the first 500 chars, so the "
-          f"requirements section is missing).")
-    if truncated:
-        try:
-            replaced, attempted = resolve_full_texts(jobs)
-            print(f"  Recovered the full posting for {replaced}/{attempted} from the "
-                  f"employers' own job boards. The rest keep the teaser and stay "
-                  f"capped below REVIEW.")
-            if replaced:
-                save_json(JOBS_FILE, jobs)
-        except Exception as e:
-            # Same contract as the Adzuna stage: an optimisation that fails
-            # must leave the run exactly as good as it was without it.
-            print(f"  Full-text resolution aborted ({type(e).__name__}: "
-                  f"{str(e)[:120]}) -- jobs left unchanged.")
-
-    blind = [j for j in jobs if needs_description(j)]
-    print(f"Description enricher: {len(blind)}/{len(jobs)} jobs have no usable "
-          f"description at all (would be scored on the title alone).")
-    if not blind:
+    insufficient = [j for j in jobs if insufficient_text(j)]
+    print(f"Description enricher: {len(insufficient)}/{len(jobs)} postings have "
+          f"insufficient text (absent, short or truncated; requirements not "
+          f"visible). Resolution is mandatory before scoring: official URL, "
+          f"employer ATS boards, Adzuna, official careers pages. LinkedIn "
+          f"links are identity only and are never fetched.")
+    if not insufficient:
         return
-
-    if not os.environ.get("ADZUNA_APP_ID") or not os.environ.get("ADZUNA_APP_KEY"):
-        print("  Adzuna credentials not configured -- skipping enrichment.")
-        return
-
+    adzuna_fetch = fetch_adzuna if (os.environ.get("ADZUNA_APP_ID")
+                                    and os.environ.get("ADZUNA_APP_KEY")) else None
+    if adzuna_fetch is None:
+        print("  Adzuna credentials not configured -- that route records "
+              "adzuna_not_configured; official routes still run.")
     try:
-        enriched, attempted = enrich_jobs(jobs)
+        replaced, attempted = resolve_full_texts(jobs, adzuna_fetch=adzuna_fetch)
     except Exception as e:
-        # Enrichment is an optimisation: a failure here must leave the run
-        # exactly as good as it was before this step existed.
-        print(f"  Enrichment aborted ({type(e).__name__}: {str(e)[:120]}) -- "
-              f"jobs left unchanged.")
+        # Resolution is mandatory, but a crash here must leave the run
+        # exactly as safe as the cap: jobs keep their text, stay capped
+        # below REVIEW, and the failure is printed, never hidden.
+        print(f"  Resolution aborted ({type(e).__name__}: {str(e)[:120]}) -- "
+              f"jobs left unchanged and capped below REVIEW.")
         return
-
-    print(f"  Enriched {enriched}/{attempted} looked up "
-          f"({len(blind) - attempted} left blind by the {ENRICH_MAX_LOOKUPS}-lookup budget).")
-    if enriched:
-        save_json(JOBS_FILE, jobs)
+    not_attempted = sum(
+        1 for j in insufficient
+        if (j.get("posting_resolution") or {}).get("status") == "not_attempted")
+    print(f"  Recovered the full posting for {replaced}/{attempted} attempted; "
+          f"{attempted - replaced} unresolved with attempts recorded; "
+          f"{not_attempted} not attempted (budget or identity), reason "
+          f"recorded on each job. Unresolved jobs stay capped at 69/SKIP.")
+    # Always save: provenance is part of the record the evaluator and the
+    # digest read, even when no text was recovered.
+    save_json(JOBS_FILE, jobs)
 
 
 if __name__ == "__main__":

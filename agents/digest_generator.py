@@ -86,6 +86,18 @@ def generate_digest(max_jobs=5):
         # time is how you see
         # whether agents/description_enricher.py is actually finding matches.
         "scored_title_only": sum(1 for e in scored if e.get("insufficient_info")),
+        # Full-text resolution provenance counts: resolved on official
+        # routes, unresolved with attempts recorded, or not attempted
+        # (budget/identity) with the reason on the record.
+        "resolution_resolved": sum(
+            1 for e in scored
+            if (e.get("posting_resolution") or {}).get("status") == "resolved"),
+        "resolution_unresolved": sum(
+            1 for e in scored
+            if (e.get("posting_resolution") or {}).get("status") == "unresolved"),
+        "resolution_not_attempted": sum(
+            1 for e in scored
+            if (e.get("posting_resolution") or {}).get("status") == "not_attempted"),
         "top_jobs": top_jobs,
     }
     return digest, top_jobs
@@ -108,6 +120,15 @@ def format_digest_text(digest, top_jobs):
     if digest.get("scored_title_only"):
         lines.append(f"   Of these, {digest['scored_title_only']} had no posting text "
                      f"(insufficient posting text, capped below REVIEW)")
+    if any(digest.get(k) for k in ("resolution_resolved",
+                                   "resolution_unresolved",
+                                   "resolution_not_attempted")):
+        lines.append(
+            f"   Full-text resolution: {digest.get('resolution_resolved', 0)} "
+            f"resolved on official routes, "
+            f"{digest.get('resolution_unresolved', 0)} unresolved, "
+            f"{digest.get('resolution_not_attempted', 0)} not attempted "
+            f"(attempts and reasons on each record)")
     lines.append("")
     lines.append("TOP JOBS (sorted by fit score):")
     lines.append("-" * 70)
@@ -136,6 +157,18 @@ def format_digest_text(digest, top_jobs):
         lines.append(f"   Title: {title}")
         lines.append(f"   Location: {location} | Source: {portal}")
         lines.append(f"   Status: {recommendation}")
+        prov = job_eval.get("posting_resolution") or {}
+        if prov.get("status") == "resolved":
+            lines.append(f"   Full text: {prov.get('provider')} "
+                         f"({prov.get('source_host')}, {prov.get('chars')} chars, "
+                         f"sha256 {str(prov.get('sha256') or '')[:12]})")
+        elif prov.get("status") in ("unresolved", "not_attempted"):
+            attempts = prov.get("attempts") or []
+            routes = ", ".join(f"{a.get('route')}:{a.get('outcome')}"
+                               for a in attempts) or "none"
+            lines.append(f"   Full text {prov.get('status')}: "
+                         f"{prov.get('failure_reason') or 'no reason recorded'} "
+                         f"(attempts: {routes})")
 
         key_points = job_eval.get("key_match_points", [])
         if key_points:

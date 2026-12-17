@@ -69,9 +69,23 @@ But employers mostly do not host their own postings. They use an applicant
 tracking system, and every major ATS publishes a public JSON board carrying
 the complete text with no bot protection.
 
-[`agents/posting_resolver.py`](agents/posting_resolver.py) guesses a
-company's board slug from its name and matches the title across Greenhouse,
-Lever, Ashby, SmartRecruiters, Recruitee, Workable and Personio.
+Resolution is mandatory before scoring, not best effort after it. For every
+posting whose stored text is absent, short or truncated,
+[`agents/posting_resolver.py`](agents/posting_resolver.py) runs a
+deterministic chain in order: the record's official non-LinkedIn URL, the
+employer's public ATS board guessed from its name (Greenhouse, Lever, Ashby,
+SmartRecruiters, Recruitee, Workable, Personio, Breezy, Teamtailor,
+BambooHR), the Adzuna API (its own text is truncated, so it can repair an
+absent description to a capped teaser but never counts as full text), and
+the employer's official careers pages when an official domain is known from
+the record. LinkedIn links are identity only and are never fetched, on any
+route, including redirects and manually supplied URLs; the same holds for
+the other aggregators. No new keyed or paid source is invented: tenant ATS
+platforms (Workday, SuccessFactors, iCIMS, Taleo) without an official URL,
+an unknown official domain, or bot protection end as a recorded failure,
+not a guess. The decision agent also has a closed remedy tool,
+`fetch_full_posting_text`, which takes no arguments and no URL and re-runs
+the same chain for that posting record only.
 
 **Measured hit rate: 40%** over 40 real postings (private-history
 measurement). Two rules keep the other
@@ -81,8 +95,17 @@ measurement). Two rules keep the other
   answers HTTP 200 with an identical 1.6 MB marketing page for *any* slug,
   invented ones included, so trusting status codes would have "resolved"
   every company on earth;
-- a title match below 0.78 is **rejected**. Handing the evaluator a different
-  job's requirements would be confidently, invisibly wrong.
+- identity is matched, not assumed: a title match below 0.78 is
+  **rejected**, a payload naming a different company is refused even on an
+  exact title, and a contradicting location refuses the candidate. Handing
+  the evaluator a different job's requirements would be confidently,
+  invisibly wrong;
+- every attempt leaves provenance (route, provider, host, outcome, reason,
+  character count, SHA-256 of accepted text) on the record and in the
+  digest, including jobs the per-run budget never reached, which record
+  `resolve_budget_exhausted` instead of vanishing. Fetched text stays
+  untrusted data: it is fenced for the model and a posting flagged by the
+  injection guard caps at REVIEW.
 
 A miss is the ordinary case, and it is not a failure: the job keeps its
 teaser, stays flagged as low-confidence, and caps below REVIEW with the
@@ -348,14 +371,14 @@ the dispatch trace is metadata only. Nothing is sent to employers and no
 adapter can approve or submit.
 
 Two fictional, reproducible evals guard the decision layer
-(`python agents/decision_eval.py`, no model or network): 80 labelled
+(`python agents/decision_eval.py`, no model or network): 82 labelled
 decision cases where a simulated model score, including inflated ones,
 must still land on the labelled APPLY/REVIEW/SKIP after calibration caps
 (hard German such as verhandlungssicher or very good, and a mandatory
 Master/Bachelor with no equivalent-experience route, cap the displayed
 score below REVIEW; German as an advantage and degree-or-equivalent do
 not cap), the hard-language lock, blocker filtering and the low-confidence cap
-(80/80 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
+(82/82 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
 hostile posting text tries to move the score, decision, rules, tools,
 approval or profile disclosure (24/24 hostile flagged, including paraphrased steering, 0/16 clean false
 alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
@@ -456,7 +479,9 @@ Private copy on GitHub Actions (wiring required, see
   |                          cross-source dedup with provenance, run-state
   |                          counts, dedup (SQLite, 21-day window), gate,
   |                          cost cap applied BEFORE marking jobs as seen
-  |-- Posting resolver       full text from the employer's ATS
+  |-- Posting resolver       mandatory full-text chain before scoring:
+  |                          official URL, ATS boards, Adzuna, official
+  |                          careers; LinkedIn identity only, never fetched
   |-- Decision agent         tool-using; APPLY/REVIEW/SKIP with rationale,
   |                          safety rails enforced in code
   |-- Orchestrator           run-level judgement: docs, alerts, follow-ups, re-scores
@@ -485,7 +510,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 806, LLM mocked, no network |
+| Tests | 822, LLM mocked, no network |
 
 ---
 
