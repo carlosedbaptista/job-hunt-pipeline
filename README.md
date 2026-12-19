@@ -510,7 +510,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 822, LLM mocked, no network |
+| Tests | 826, LLM mocked, no network |
 
 ---
 
