@@ -297,7 +297,12 @@ route from an aggregator redirect. Cross-source dedup keeps the richest
 text, prefers the official route, and records every contributing source,
 so a later audit can trace source, dedup, confidence and decision. The
 unified ingestor writes those as counts-only run state, never posting or
-profile content.
+profile content. Before scoring, ingestion also consults the applications
+tracker: a job already applied to or rejected from is filtered out in any
+city variant (company and title identity, location ignored, or the same
+posting URL) and counted by tracker status in the run state, so it never
+comes back as a fresh REVIEW or APPLY decision. A tracker that exists but
+cannot be read stops the run instead of silently re-presenting history.
 
 | Source | Markets | Method | Status |
 |---|---|---|---|
@@ -510,7 +515,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 826, LLM mocked, no network |
+| Tests | 834, LLM mocked, no network |
 
 ---
 

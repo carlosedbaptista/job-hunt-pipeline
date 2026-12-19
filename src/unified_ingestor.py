@@ -97,7 +97,7 @@ def normalize_job_fields(job: Dict[str, Any]) -> Dict[str, Any]:
 
 from utils import is_off_target_title, max_evaluations_per_run
 from job_sources import dedupe_normalized, normalize_job
-from deduplicator import filter_new_jobs
+from deduplicator import filter_known_applications, filter_new_jobs
 
 
 def save_unified(jobs: List[Dict[str, Any]]) -> str:
@@ -133,15 +133,27 @@ def save_evaluator_input(jobs: List[Dict[str, Any]], db_path: str = None) -> str
     # to exercise the pipeline end to end without spending job-board quota on
     # a fresh fetch. It costs real LLM calls, so it is opt-in and never set
     # by the scheduled runs.
+    # Already applied/rejected jobs never re-enter as a fresh decision,
+    # in any city variant and even in REEVALUATE_ALL test mode: the
+    # applications tracker is consulted before scoring, not only as
+    # aggregate calibration evidence afterwards.
+    known_applied = []
     if reevaluate:
-        fresh_jobs = normalized_jobs
+        fresh_jobs, known_applied = filter_known_applications(normalized_jobs)
         already_seen = 0
         print(f"  🔁 Cross-run dedup: SKIPPED (REEVALUATE_ALL) -- "
-              f"re-scoring all {len(fresh_jobs)} jobs")
+              f"re-scoring {len(fresh_jobs)} jobs")
     else:
-        fresh_jobs = filter_new_jobs(normalized_jobs, mark_seen=False, **db_kwargs)
-        already_seen = len(normalized_jobs) - len(fresh_jobs)
+        fresh_jobs = filter_new_jobs(normalized_jobs, mark_seen=False,
+                                     known_out=known_applied, **db_kwargs)
+        already_seen = len(normalized_jobs) - len(fresh_jobs) - len(known_applied)
         print(f"  🔁 Cross-run dedup: {len(fresh_jobs)} new | {already_seen} already seen (tracker/jobs.db)")
+    if known_applied:
+        by_status = {}
+        for entry in known_applied:
+            by_status[entry["status"]] = by_status.get(entry["status"], 0) + 1
+        print(f"  📌 Already applied/rejected, not re-presented: "
+              f"{len(known_applied)} ({by_status})")
 
     # Drop clearly off-target postings BEFORE anything is spent on them. The
     # scorer already rejects these correctly, but only after paying for an LLM
@@ -206,6 +218,10 @@ def save_evaluator_input(jobs: List[Dict[str, Any]], db_path: str = None) -> str
         "by_route_confidence": _counts("route_confidence"),
         "total_ingested": len(normalized_jobs),
         "already_seen": already_seen,
+        "known_applied": len(known_applied),
+        "known_applied_by_status": {
+            status: sum(1 for e in known_applied if e["status"] == status)
+            for status in sorted({e["status"] for e in known_applied})},
         "new_after_dedup": new_after_dedup,
         "dropped_off_target": dropped,
         "deferred_by_cap": deferred,

@@ -12,6 +12,11 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 
 DB_PATH = os.environ.get("JOBS_DB_PATH", "tracker/jobs.db")
+# The applications tracker (agents/tracker_updater.py owns its schema).
+# Ingestion consults it so a job the candidate already applied to, or was
+# rejected from, never comes back as a fresh REVIEW/APPLY decision.
+APPLICATIONS_DB_PATH = os.environ.get(
+    "APPLICATIONS_DB_PATH", "tracker/applications.db")
 
 
 # ─── Normalisation ────────────────────────────────────────────────────────────
@@ -178,11 +183,120 @@ def purge_old_records(conn: sqlite3.Connection, days: int = 21):
 
 # ─── Deduplication ────────────────────────────────────────────────────────────
 
+# Statuses that mean the candidate has NOT applied yet. Anything else in
+# the tracker (sent, rejected, responded, interview_scheduled, ...) is a
+# job already acted on and must never be presented as a new decision.
+_NOT_APPLIED_STATUSES = {"", "recommended", "new"}
+
+
+def _normalize_url(url: str) -> str:
+    """URL identity: scheme/host/path only. Tracking query strings differ
+    between the alert that first carried a posting and a later repost."""
+    u = str(url or "").strip().lower()
+    u = u.split("#", 1)[0].split("?", 1)[0]
+    return u.rstrip("/")
+
+
+def _load_known_applications(applications_db_path: str) -> list[dict]:
+    """Applied/rejected rows from the tracker, or [] when there is no
+    tracker yet (fresh public checkout). A tracker that exists but cannot
+    be read fails closed: silently re-presenting jobs already applied to
+    is the failure this check exists to prevent, so the run stops with a
+    visible error instead."""
+    if not applications_db_path or not os.path.exists(applications_db_path):
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{applications_db_path}?mode=ro",
+                               uri=True)
+        try:
+            cols = {row[1] for row in
+                    conn.execute("PRAGMA table_info(applications)")}
+            if not cols:
+                return []
+            company_col = "company" if "company" in cols else "empresa"
+            title_col = "title" if "title" in cols else "titulo"
+            url_expr = "url" if "url" in cols else "''"
+            status_expr = "status" if "status" in cols else "''"
+            response_expr = ("response_type" if "response_type" in cols
+                             else "''")
+            rows = conn.execute(
+                f"SELECT {company_col}, {title_col}, {url_expr}, "
+                f"{status_expr}, {response_expr} FROM applications"
+            ).fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        raise RuntimeError(
+            f"applications tracker at {applications_db_path} exists but "
+            f"cannot be read ({exc}); refusing to ingest without the "
+            "already-applied check") from exc
+    known = []
+    for company, title, url, status, response_type in rows:
+        status = str(status or "").strip().lower()
+        if str(response_type or "").strip().lower() == "rejection":
+            status = "rejected"
+        if status in _NOT_APPLIED_STATUSES:
+            continue
+        known.append({"company": company or "", "title": title or "",
+                      "url": url or "", "status": status})
+    return known
+
+
+def _known_match(job: dict, known: list[dict]):
+    """The tracker row this job already is, or None. Location is ignored
+    on purpose: a multi-city posting reappears under each city in turn
+    (one city from an aggregator, another from an alert), and applying
+    once covers every city variant. Company must be compatible under the
+    same exact rules as the seen-jobs layer, and the title identity must
+    match; a shared posting URL also matches on its own."""
+    job_url = _normalize_url(job.get("url", ""))
+    title_key = normalize_title(job.get("title", ""))
+    for row in known:
+        if job_url and job_url == _normalize_url(row["url"]):
+            return {**row, "matched_by": "url"}
+        if (title_key
+                and normalize_title(row["title"]) == title_key
+                and companies_compatible(job.get("company", ""),
+                                         row["company"])):
+            return {**row, "matched_by": "company_title"}
+    return None
+
+
+def filter_known_applications(
+    jobs: list[dict],
+    applications_db_path: str = None,
+) -> tuple[list[dict], list[dict]]:
+    """Split jobs into (still candidates, already applied/rejected).
+
+    Each known entry carries the tracker status, so the caller can record
+    why the job left the funnel instead of it vanishing silently."""
+    known = _load_known_applications(
+        applications_db_path or APPLICATIONS_DB_PATH)
+    if not known:
+        return list(jobs), []
+    fresh, already = [], []
+    for job in jobs:
+        match = _known_match(job, known)
+        if match is None:
+            fresh.append(job)
+        else:
+            already.append({
+                "company": job.get("company", ""),
+                "title": job.get("title", ""),
+                "location": job.get("location", ""),
+                "status": match["status"],
+                "matched_by": match["matched_by"],
+            })
+    return fresh, already
+
+
 def filter_new_jobs(
     jobs: list[dict],
     db_path: str = DB_PATH,
     retention_days: int = 21,
     mark_seen: bool = True,
+    applications_db_path: str = None,
+    known_out: list = None,
 ) -> list[dict]:
     """
     Filters jobs already seen in the last N days.
@@ -191,7 +305,17 @@ def filter_new_jobs(
     by unified_ingestor so jobs beyond the per-run evaluation cap stay
     unseen and resurface next run instead of being silently swallowed.
     Returns only new jobs.
+
+    Jobs already in the applications tracker (applied, rejected, ...)
+    are filtered before the seen check, whatever city variant they
+    arrive under, and appended to known_out with their tracker status
+    when the caller provides it. They are not marked seen: the tracker
+    stays the record, and each run reports them as known again.
     """
+    jobs, already_known = filter_known_applications(
+        jobs, applications_db_path=applications_db_path)
+    if known_out is not None:
+        known_out.extend(already_known)
     init_db(db_path)
     conn = sqlite3.connect(db_path)
     purge_old_records(conn, retention_days)

@@ -42,6 +42,10 @@ def _no_real_seen_jobs(tmp_path, monkeypatch):
     directory, can delete rows from the committed tracker/jobs.db."""
     import deduplicator
     monkeypatch.setattr(deduplicator, "DB_PATH", str(tmp_path / "seen_jobs.db"))
+    # Same for the applications tracker: ingestion now consults it for
+    # already-applied jobs, and no test may read the owner's real history.
+    monkeypatch.setattr(deduplicator, "APPLICATIONS_DB_PATH",
+                        str(tmp_path / "no_applications.db"))
 
 
 @pytest.fixture(autouse=True)

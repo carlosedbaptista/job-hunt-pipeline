@@ -284,6 +284,8 @@ def format_heartbeat_html(digest, stats):
     rows = "".join([
         row("Postings ingested", stats.get("total_ingested", "?")),
         row("Already seen (dedup)", stats.get("already_seen", "?")),
+        row("Already applied/rejected (not re-presented)",
+            stats.get("known_applied", 0)),
         row("Dropped off-target", stats.get("dropped_off_target", "?")),
         row("Deferred by cost cap (back next run)", stats.get("deferred_by_cap", "?")),
         row("Sent to the scorer", stats.get("sent_to_evaluator", "?")),
