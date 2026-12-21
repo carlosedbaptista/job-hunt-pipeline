@@ -151,6 +151,16 @@ AGENT_SYSTEM_PROMPT = (
     "an HR recruiter filtering out risk. Role SHAPE -- ownership, building vs. "
     "maintaining, hands-on AI/automation work -- matters more than a perfect "
     "skills or domain checklist match.\n"
+    "Seniority is a hard eligibility signal, not a soft gap: a Staff, "
+    "Principal, Lead, Head, Distinguished or Fellow title, or a body "
+    "requirement for staff-level/principal-level experience, deep "
+    "experience with large-scale ownership, is a central level above the "
+    "candidate. It belongs in hard_blockers with a score below the SKIP "
+    "threshold and the seniority requirement marked 'missing' with "
+    "posting evidence in the structured explanation, no matter how well "
+    "the stack matches. A Senior title caps at REVIEW. Never return "
+    "REVIEW for a Staff-or-above role because the technology fits: that "
+    "exact miss scored a Staff role 72/REVIEW in production. "
     "Known failure modes, each seen in production: never inflate confidence on "
     "thin text -- if get_posting_text reports truncated=true (or very few "
     "characters), the requirements section was never seen, so keep the score "
@@ -557,6 +567,13 @@ def evaluate_job(job):
                               for b in real_blockers):
         real_blockers.append(
             f"Mandatory degree without equivalent route: {degree_gap}")
+    seniority_gap = je.detect_seniority_gap(f"{title}\n{desc_full}")
+    if seniority_gap and je._SENIORITY_RANK[
+            seniority_gap.replace(" of", "")] >= 4 and not any(
+            "seniority" in b.lower() or seniority_gap in b.lower()
+            for b in real_blockers):
+        real_blockers.append(
+            f"{seniority_gap} seniority above candidate level")
 
     soft_concerns.extend(f"Calibration cap: {c}" for c in calibration_caps)
     if explanation_errors:
