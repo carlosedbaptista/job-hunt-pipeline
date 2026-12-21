@@ -141,7 +141,8 @@ def test_profile_fact_missing_fails_closed_at_review():
     score, caps = capped(92, "Senior AI Engineer\nYou build LLM agents.",
                          profile=profile)
     assert score == je.THRESHOLD_APPLY - 1
-    assert any("profile fact missing: max_seniority" in c for c in caps)
+    assert any("default mid" in c and "max_seniority not declared" in c
+               for c in caps)
 
 
 def test_no_cap_counter_cases():

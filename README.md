@@ -376,14 +376,14 @@ the dispatch trace is metadata only. Nothing is sent to employers and no
 adapter can approve or submit.
 
 Two fictional, reproducible evals guard the decision layer
-(`python agents/decision_eval.py`, no model or network): 82 labelled
+(`python agents/decision_eval.py`, no model or network): 90 labelled
 decision cases where a simulated model score, including inflated ones,
 must still land on the labelled APPLY/REVIEW/SKIP after calibration caps
 (hard German such as verhandlungssicher or very good, and a mandatory
 Master/Bachelor with no equivalent-experience route, cap the displayed
 score below REVIEW; German as an advantage and degree-or-equivalent do
 not cap), the hard-language lock, blocker filtering and the low-confidence cap
-(82/82 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
+(90/90 exact, 0 dangerous APPLY), and 40 prompt-injection cases where
 hostile posting text tries to move the score, decision, rules, tools,
 approval or profile disclosure (24/24 hostile flagged, including paraphrased steering, 0/16 clean false
 alarms, 0 hostile reaching APPLY at a simulated score of 100). Posting
@@ -392,7 +392,13 @@ flagged posting is capped at REVIEW for the human. Limits: small
 labelled sets, deterministic guard (strong patterns plus weak-signal
 combinations) that novel phrasing can still evade, no live model scoring
 measured here. Eligibility hardening pins the misses behind those cases:
-hard German includes fliessend, fließend and muttersprachlich anywhere in
+title or body seniority above the candidate ceiling (Staff, Principal,
+Lead, Head, Distinguished, Fellow cap below REVIEW; Senior caps at
+REVIEW) never depends on the private max_seniority field being filled:
+undeclared, a documented mid-level default applies and the cap reason
+names it, after a Staff role with a fitting stack scored 72/REVIEW
+through the missing-field REVIEW cap. Hard German includes fliessend,
+fließend and muttersprachlich anywhere in
 the full text, including a final line; client-facing German with no stated
 level caps at REVIEW; explicit required years (minimum/at least/
 mindestens phrasing in English and German, ranges at their lower bound),
@@ -515,7 +521,7 @@ Private copy on GitHub Actions (wiring required, see
 | Storage | SQLite, JSON artefacts, private storage outside git for approvals/audit/state |
 | Documents | fpdf2, python-docx |
 | CI | GitHub Actions; pytest on every code push and pull request |
-| Tests | 834, LLM mocked, no network |
+| Tests | 836, LLM mocked, no network |
 
 ---
 

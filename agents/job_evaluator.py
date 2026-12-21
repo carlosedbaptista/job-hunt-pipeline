@@ -700,10 +700,42 @@ def detect_required_years_gap(full_description: str, profile=None):
 
 
 _SENIORITY_RANK = {"intern": 0, "junior": 1, "mid": 2, "associate": 2,
-                   "senior": 3, "lead": 4, "staff": 4, "principal": 5,
-                   "head": 5, "director": 6}
+                   "senior": 3, "lead": 4, "staff": 4, "architect": 4,
+                   "principal": 5, "head": 5, "distinguished": 5,
+                   "fellow": 5, "chief": 5, "director": 6,
+                   "vice president": 6, "vp": 6}
+# Architect counts as a level only when paired with a seniority word or
+# chief: a bare "AI Architect" title is a role shape, not proof of level.
 _SENIORITY_TITLE_RE = re.compile(
-    r"\b(senior|lead|staff|principal|head of|director)\b", re.IGNORECASE)
+    r"\b(distinguished|principal|staff|lead|senior|fellow|chief|"
+    r"head of|director|vice president|vp)\b"
+    r"|\b(?:senior|staff|principal|lead|chief)\s+architect\b",
+    re.IGNORECASE)
+# Central seniority demanded in the BODY, not the title: "staff-level
+# experience", "operating at principal level". A colleague mention ("pair
+# with a senior engineer") never matches: a level/experience noun must
+# follow the seniority word.
+_SENIORITY_BODY_RE = re.compile(
+    r"\b(staff|principal|lead|senior|distinguished)[- ]level\b"
+    r"|\b(?:operating|working|performing) at (?:a )?"
+    r"(staff|principal|lead|senior) level\b"
+    r"|\b(staff|principal)-level (?:experience|expertise|ownership)\b",
+    re.IGNORECASE)
+# Deep-experience wording: a central requirement signal only in
+# combination with a senior-or-above title or body level. Alone in a
+# mid-level posting it never caps.
+_DEEP_EXPERIENCE_RE = re.compile(
+    r"\b(?:deep|extensive|profound) (?:experience|expertise)\b"
+    r"|\bproven track record\b[^.\n]{0,60}\b(?:scale|large-scale)\b"
+    r"|\bownership\b[^.\n]{0,60}\blarge-scale\b", re.IGNORECASE)
+# Undeclared max_seniority defaults to a mid-level ceiling for title and
+# body seniority ONLY. A Staff/Principal/Lead title is a central level
+# signal that must never depend on a private profile field being filled:
+# a real Staff posting scored 72/REVIEW because the missing field capped
+# at REVIEW (79), a no-op at 72. The default is named in every cap reason
+# it produces, and declaring max_seniority lifts or lowers it. No other
+# detector defaults a candidate fact this way.
+_DEFAULT_MAX_SENIORITY = "mid"
 
 
 def detect_title_seniority(full_description: str):
@@ -716,15 +748,36 @@ def detect_title_seniority(full_description: str):
     return m.group(1).lower() if m else None
 
 
-def detect_seniority_gap(full_description: str, profile=None):
-    """Title seniority above the profile's declared max_seniority."""
+def _seniority_ceiling(profile):
+    """(ceiling_rank, declared). Undeclared max_seniority falls back to
+    the documented mid-level default; declared=False so cap reasons can
+    name the default instead of pretending a fact was read."""
     profile = PROFILE_DATA if profile is None else profile
-    if not isinstance(profile, dict):
+    if isinstance(profile, dict):
+        rank = _SENIORITY_RANK.get(
+            str(profile.get("max_seniority", "")).lower())
+        if rank is not None:
+            return rank, True
+    return _SENIORITY_RANK[_DEFAULT_MAX_SENIORITY], False
+
+
+def detect_body_seniority(full_description: str):
+    """Central seniority level demanded in the body, or None. Title line
+    excluded: detect_title_seniority owns it."""
+    lines = (full_description or "").strip().split("\n")
+    body = "\n".join(lines[1:]) if len(lines) > 1 else (full_description or "")
+    m = _SENIORITY_BODY_RE.search(body)
+    if not m:
         return None
-    ceiling = _SENIORITY_RANK.get(str(profile.get("max_seniority", "")).lower())
-    if ceiling is None:
-        return None
-    seniority = detect_title_seniority(full_description)
+    return next(g for g in m.groups() if g).lower()
+
+
+def detect_seniority_gap(full_description: str, profile=None):
+    """Title or central body seniority above the candidate ceiling
+    (declared max_seniority, else the documented mid default)."""
+    ceiling, _declared = _seniority_ceiling(profile)
+    seniority = detect_title_seniority(full_description) \
+        or detect_body_seniority(full_description)
     if seniority and _SENIORITY_RANK[seniority.replace(" of", "")] > ceiling:
         return seniority
     return None
@@ -934,25 +987,21 @@ def apply_calibration_caps(score, full_description: str, profile=None,
                         f"requirement, caps score at REVIEW")
     seniority = detect_seniority_gap(full_description, profile=profile)
     if seniority:
+        _ceiling, declared = _seniority_ceiling(profile)
+        basis = ("declared seniority" if declared else
+                 f"default {_DEFAULT_MAX_SENIORITY}-level ceiling "
+                 "(max_seniority not declared)")
+        deep = (" with deep-experience/large-scale ownership wording"
+                if _DEEP_EXPERIENCE_RE.search(full_description or "")
+                else "")
         if _SENIORITY_RANK[seniority.replace(" of", "")] >= 4:
             capped = min(capped, THRESHOLD_REVIEW - 1)
-            caps.append(f"{seniority} title above declared seniority caps "
+            caps.append(f"{seniority} seniority{deep} above {basis} caps "
                         "score below REVIEW (SKIP)")
         else:
             capped = min(capped, THRESHOLD_APPLY - 1)
-            caps.append(f"{seniority} title above declared seniority caps "
+            caps.append(f"{seniority} seniority{deep} above {basis} caps "
                         "score at REVIEW")
-    else:
-        declared = PROFILE_DATA if profile is None else profile
-        ceiling = _SENIORITY_RANK.get(
-            str((declared or {}).get("max_seniority", "")).lower()) \
-            if isinstance(declared, dict) else None
-        title_seniority = detect_title_seniority(full_description)
-        if ceiling is None and title_seniority:
-            capped = min(capped, THRESHOLD_APPLY - 1)
-            caps.append(f"profile fact missing: max_seniority not "
-                        f"declared, cannot verify the {title_seniority} "
-                        f"title, caps score at REVIEW")
     certs = detect_mandatory_certification_gap(full_description, profile=profile)
     if len(certs) >= 2:
         capped = min(capped, THRESHOLD_REVIEW - 1)
@@ -1411,6 +1460,13 @@ def evaluate_job(job):
                                   for b in real_blockers):
             real_blockers.append(
                 f"Mandatory degree without equivalent route: {degree_gap}")
+        seniority_gap = detect_seniority_gap(f"{title}\n{desc_full}")
+        if seniority_gap and _SENIORITY_RANK[
+                seniority_gap.replace(" of", "")] >= 4 and not any(
+                "seniority" in b.lower() or seniority_gap in b.lower()
+                for b in real_blockers):
+            real_blockers.append(
+                f"{seniority_gap} seniority above candidate level")
         lang_req = str(ev.get("language_requirement", "") or "").strip().lower()
         if lang_req in ("none", "soft", "intermediate", "hard"):
             language_gap_intermediate = lang_req == "intermediate"

@@ -165,3 +165,45 @@ def test_new_specialist_stacks_cap():
                  "Requirements: Snowflake expertise is mandatory."):
         score, caps = capped(92, text)
         assert score == je.THRESHOLD_APPLY - 1 and caps, text
+
+
+def test_staff_title_caps_skip_without_declared_max_seniority():
+    # Real miss: a Staff role with a fitting stack scored 72/REVIEW
+    # because the missing max_seniority field capped only at REVIEW (79),
+    # a no-op at 72. Title seniority above mid now caps against the
+    # documented mid default, named in the reason.
+    text = ("Staff Incubation Engineer-3\nDeep experience in AI/ML, "
+            "architecture and ownership of large-scale systems required. "
+            "Python and LLM agents.")
+    for model_score in (72, 91):
+        score, caps = capped(model_score, text, profile={"skills": {}})
+        assert score == je.THRESHOLD_REVIEW - 1
+        assert any("staff seniority" in c and "default mid" in c
+                   for c in caps)
+    # Declaring the level lifts the cap: the default never overrides a
+    # declared fact.
+    score, caps = capped(88, text, profile={"max_seniority": "staff"})
+    assert score == 88 and caps == []
+
+
+def test_seniority_catalogue_and_body_level():
+    for title in ("Principal AI Engineer", "Lead AI Engineer",
+                  "Head of AI", "Distinguished Engineer",
+                  "Chief AI Architect"):
+        score, _ = capped(91, f"{title}\nPython and LLM agents.",
+                          profile={"skills": {}})
+        assert score == je.THRESHOLD_REVIEW - 1, title
+    score, _ = capped(91, "Senior AI Engineer\nPython agents.",
+                      profile={"skills": {}})
+    assert score == je.THRESHOLD_APPLY - 1
+    # Central body requirement caps even with a neutral title.
+    score, caps = capped(
+        91, "AI Engineer\nRequirements: staff-level experience building "
+            "agent platforms. Python required.", profile={"skills": {}})
+    assert score == je.THRESHOLD_REVIEW - 1 and caps
+    # Deep experience alone in a mid-level posting never caps, and a
+    # bare Architect title is a role shape, not a level.
+    score, caps = capped(
+        88, "AI Architect\nDeep experience with Python and LLM agents "
+            "welcome. English working language.")
+    assert score == 88 and caps == []
